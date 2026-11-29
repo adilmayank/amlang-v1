@@ -1,0 +1,14 @@
+.DS_Store
+
+# Local build output
+amlang
+amlang-interpreter/amlang-interpreter
+
+# Personal notes and AI-assisted code-along material
+summary-in-my-words
+TINY_INTERPRETER_AGENT_GUIDE.md
+amlang-interpreter/AGENT_PROGRESS.md
+tiny-interpreter-requirements.md
+
+# Local Stuff
+screenshots/*

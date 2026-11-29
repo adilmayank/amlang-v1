@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>amlang · Interpreter workbench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/styles-tokyo-night.css">
+  <script>try{var t=localStorage.getItem("amlang-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;else if(matchMedia("(prefers-color-scheme: light)").matches)document.documentElement.dataset.theme="light"}catch(e){}</script>
+  <script defer src="/assets/theme.js"></script>
+  <script defer src="/assets/layout.js"></script>
+  <script defer src="/assets/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="wordmark" href="/" aria-label="amlang workbench">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>amlang<span class="brand-period">.</span></span>
+    </a>
+    <div class="topbar-title">
+      <h1>Interpreter workbench</h1>
+      <p>Run amlang source and follow it from tokens to output.</p>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="theme-toggle" id="theme-toggle"></button>
+      <button type="button" class="primary-button" id="run">
+        <span class="play" aria-hidden="true"></span>
+        <span id="run-label">Run source</span>
+        <kbd id="run-shortcut">Ctrl Enter</kbd>
+      </button>
+    </div>
+  </header>
+  <main class="ide" id="ide">
+    <aside class="sidebar" aria-labelledby="samples-title">
+      <div class="sample-heading">
+        <h3 id="samples-title">Samples</h3>
+        <button type="button" class="quiet-button" id="refresh-samples">
+          <span class="refresh-icon" aria-hidden="true">↻</span> Refetch
+        </button>
+      </div>
+      <div class="sample-list" id="samples" aria-label="amlang sample files"></div>
+      <p class="sample-message" id="sample-message" role="status" hidden></p>
+    </aside>
+    <div class="center" id="center">
+      <section class="pane source-panel" aria-labelledby="source-title">
+        <div class="pane-header">
+          <h2 id="source-title">Source</h2>
+          <span class="file-name" id="active-file">Editor</span>
+        </div>
+        <div class="editor">
+          <div class="gutter" aria-hidden="true"><pre id="line-numbers"></pre></div>
+          <div class="code-area">
+            <pre class="syntax" id="syntax" aria-hidden="true"><code id="highlight"></code></pre>
+            <textarea id="source" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="amlang source code">print 2 + 3 * 4;</textarea>
+          </div>
+        </div>
+        <div class="source-footer">
+          <span id="source-lines">1 line</span>
+          <span id="source-state" aria-live="polite"></span>
+        </div>
+      </section>
+      <div class="splitter splitter-h" id="split-output" role="separator" aria-orientation="horizontal" aria-label="Resize output panel" tabindex="0"></div>
+      <section class="pane output-panel" aria-labelledby="output-title">
+        <div class="pane-header">
+          <h2 id="output-title">Output</h2>
+          <span class="run-status" id="run-status" role="status"></span>
+        </div>
+        <pre id="output" class="output" aria-label="Standard output"></pre>
+        <p id="diagnostic" class="diagnostic" role="alert" hidden></p>
+      </section>
+    </div>
+    <div class="splitter splitter-v" id="split-inspector" role="separator" aria-orientation="vertical" aria-label="Resize inspector" tabindex="0"></div>
+    <section class="pane inspector" aria-labelledby="inspector-title">
+      <div class="pane-header inspector-header">
+        <h2 id="inspector-title">Execution inspector</h2>
+        <span class="stage-hint" id="stage-hint"></span>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Interpreter stage">
+        <button type="button" role="tab" id="tab-tokens" aria-controls="stage" aria-selected="false" tabindex="-1">Lexer <span id="token-count"></span></button>
+        <button type="button" role="tab" id="tab-ast" aria-controls="stage" aria-selected="true">Parser <span id="statement-count"></span></button>
+        <button type="button" role="tab" id="tab-trace" aria-controls="stage" aria-selected="false" tabindex="-1">Evaluation <span id="trace-count"></span></button>
+      </div>
+      <div id="stage" class="stage" role="tabpanel" aria-labelledby="tab-ast" tabindex="0"></div>
+    </section>
+  </main>
+</body>
+</html>
