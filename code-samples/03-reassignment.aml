@@ -1,0 +1,11 @@
+let value = 1;
+print value;
+
+value = value + 4;
+print value;
+
+value = false;
+print value;
+
+value = true;
+print value;

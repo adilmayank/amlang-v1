@@ -1,0 +1,10 @@
+let a = 1071;
+let b = 462;
+
+while b != 0 {
+    let remainder = a - (a / b) * b;
+    a = b;
+    b = remainder;
+}
+
+print a;

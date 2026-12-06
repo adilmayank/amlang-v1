@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"math/big"
 )
 
 type runReport struct {
@@ -36,28 +35,53 @@ type evaluationStep struct {
 
 func describeProgram(statements []Stmt) []treeNode {
 	nodes := make([]treeNode, 0, len(statements))
+
 	for index, stmt := range statements {
-		node, child := describeStatement(index, stmt)
-		node.Children = []treeNode{buildExpressionTree(child)}
-		nodes = append(nodes, node)
+		nodes = append(
+			nodes,
+			buildStatementTree(topID(index), stmt),
+		)
 	}
+
 	return nodes
 }
 
-func describeStatement(index int, stmt Stmt) (treeNode, Expr) {
-	node := treeNode{ID: fmt.Sprintf("stmt-%d", index+1)}
+func describeStatement(id string, stmt Stmt) treeNode {
+	node := treeNode{ID: id}
+	var token Token
+
 	switch stmt := stmt.(type) {
 	case DeclarationStmt:
-		node.Kind, node.Text = "bind", stmt.name.Text
-		node.Line, node.Column = stmt.name.Line, stmt.name.Column
-		return node, stmt.initializer
+		node.Kind = "bind"
+		token = stmt.name
+
+	case AssignmentStmt:
+		node.Kind = "assign"
+		token = stmt.name
+
 	case PrintStmt:
 		node.Kind = "print"
-		return node, stmt.expr
+
+	case BlockStmt:
+		node.Kind = "block"
+		token = stmt.open
+
+	case IfStmt:
+		node.Kind = "if"
+		token = stmt.keyword
+
+	case WhileStmt:
+		node.Kind = "while"
+		token = stmt.keyword
+
 	default:
 		node.Kind = "statement"
-		return node, nil
 	}
+
+	node.Text = token.Text
+	node.Line = token.Line
+	node.Column = token.Column
+	return node
 }
 
 func buildExpressionTree(expr Expr) treeNode {
@@ -83,6 +107,8 @@ func describeExpression(expr Expr) (treeNode, []Expr) {
 	case BinaryExpr:
 		kind, token = "binary", expr.token
 		children = []Expr{expr.leftChild, expr.rightChild}
+	case BooleanExpr:
+		kind, token = "boolean", expr.token
 	default:
 		kind = "expression"
 	}
@@ -95,7 +121,7 @@ func describeExpression(expr Expr) (treeNode, []Expr) {
 	return node, children
 }
 
-func makeStep(index int, node treeNode, value *big.Int, err error) evaluationStep {
+func makeStep(index int, node treeNode, value Value, err error) evaluationStep {
 	step := evaluationStep{
 		Statement: index + 1,
 		NodeID:    node.ID,
@@ -104,11 +130,81 @@ func makeStep(index int, node treeNode, value *big.Int, err error) evaluationSte
 		Line:      node.Line,
 		Column:    node.Column,
 	}
-	if value != nil {
+	if value.kind != "" {
 		step.Value = value.String()
 	}
 	if err != nil {
 		step.Error = err.Error()
 	}
 	return step
+}
+
+func topID(index int) string {
+	return fmt.Sprintf("stmt-%d", index+1)
+}
+
+func childID(parent string, index int) string {
+	return fmt.Sprintf("%s.%d", parent, index+1)
+}
+
+func buildStatementTree(id string, stmt Stmt) treeNode {
+	node := describeStatement(id, stmt)
+
+	switch stmt := stmt.(type) {
+	case DeclarationStmt:
+		node.Children = []treeNode{
+			buildExpressionTree(stmt.initializer),
+		}
+
+	case AssignmentStmt:
+		node.Children = []treeNode{
+			buildExpressionTree(stmt.value),
+		}
+
+	case PrintStmt:
+		node.Children = []treeNode{
+			buildExpressionTree(stmt.expr),
+		}
+
+	case BlockStmt:
+		for index, nested := range stmt.body {
+			node.Children = append(
+				node.Children,
+				buildStatementTree(
+					childID(id, index),
+					nested,
+				),
+			)
+		}
+
+	case IfStmt:
+		node.Children = []treeNode{
+			buildExpressionTree(stmt.condition),
+			buildStatementTree(
+				childID(id, 0),
+				stmt.thenBlock,
+			),
+		}
+
+		if stmt.elseBlock != nil {
+			node.Children = append(
+				node.Children,
+				buildStatementTree(
+					childID(id, 1),
+					*stmt.elseBlock,
+				),
+			)
+		}
+
+	case WhileStmt:
+		node.Children = []treeNode{
+			buildExpressionTree(stmt.condition),
+			buildStatementTree(
+				childID(id, 0),
+				stmt.body,
+			),
+		}
+	}
+
+	return node
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -104,5 +105,131 @@ func TestWebEvaluation(t *testing.T) {
 		} else if len(got.Trace) != 0 {
 			t.Errorf("execution began during the %s phase", tc.phase)
 		}
+	}
+}
+
+func TestV2Report(t *testing.T) {
+	source := []byte(
+		"let i=0;" +
+			"while i<2 {" +
+			"if i==0 { print false; } " +
+			"else { print true; }" +
+			"i=i+1;" +
+			"}" +
+			"if false { print missing; }",
+	)
+
+	var out bytes.Buffer
+	var report runReport
+
+	err := runProgram(source, &out, &report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Phase != "complete" {
+		t.Fatalf("phase = %q, want complete", report.Phase)
+	}
+	if got, want := out.String(), "false\ntrue\n"; got != want {
+		t.Fatalf("stdout = %q, want %q", got, want)
+	}
+
+	// Map every AST node ID to its top-level statement.
+	nodeOwner := make(map[string]int)
+
+	var visit func(treeNode, int)
+	visit = func(node treeNode, owner int) {
+		if node.ID == "" {
+			t.Fatal("AST node has empty ID")
+		}
+		if previous := nodeOwner[node.ID]; previous != 0 {
+			t.Fatalf(
+				"duplicate AST node ID %q in statements %d and %d",
+				node.ID,
+				previous,
+				owner,
+			)
+		}
+
+		nodeOwner[node.ID] = owner
+
+		for _, child := range node.Children {
+			visit(child, owner)
+		}
+	}
+
+	for index, node := range report.Statements {
+		visit(node, index+1)
+	}
+
+	if len(report.Statements) != 3 {
+		t.Fatalf(
+			"got %d top-level statements, want 3",
+			len(report.Statements),
+		)
+	}
+	if report.Statements[1].Kind != "while" {
+		t.Fatalf(
+			"second statement kind = %q, want while",
+			report.Statements[1].Kind,
+		)
+	}
+
+	// Third top-level statement:
+	// if → then block → print → name missing
+	skipped := report.Statements[2].
+		Children[1].
+		Children[0].
+		Children[0]
+
+	if skipped.Kind != "name" || skipped.Text != "missing" {
+		t.Fatalf(
+			"skipped name missing from AST: %+v",
+			skipped,
+		)
+	}
+
+	var conditions []string
+	var branches []string
+	var printed []string
+
+	for _, step := range report.Trace {
+		owner := nodeOwner[step.NodeID]
+		if owner == 0 {
+			t.Fatalf(
+				"trace references unknown node: %+v",
+				step,
+			)
+		}
+		if owner != step.Statement {
+			t.Fatalf(
+				"trace statement mismatch: %+v",
+				step,
+			)
+		}
+		if step.Text == "missing" {
+			t.Fatalf(
+				"skipped name appeared in trace: %+v",
+				step,
+			)
+		}
+
+		switch {
+		case step.Text == "<":
+			conditions = append(conditions, step.Value)
+		case step.Text == "==":
+			branches = append(branches, step.Value)
+		case step.Kind == "print":
+			printed = append(printed, step.Value)
+		}
+	}
+
+	if got, want := strings.Join(conditions, ","), "true,true,false"; got != want {
+		t.Fatalf("loop conditions = %q, want %q", got, want)
+	}
+	if got, want := strings.Join(branches, ","), "true,false"; got != want {
+		t.Fatalf("if conditions = %q, want %q", got, want)
+	}
+	if got, want := strings.Join(printed, ","), "false,true"; got != want {
+		t.Fatalf("printed values = %q, want %q", got, want)
 	}
 }

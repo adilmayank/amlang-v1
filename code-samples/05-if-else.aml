@@ -1,0 +1,7 @@
+let temperature = 31;
+
+if temperature >= 30 {
+    print true;
+} else {
+    print missing;
+}

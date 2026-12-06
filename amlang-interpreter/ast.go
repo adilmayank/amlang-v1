@@ -8,6 +8,10 @@ type Stmt interface {
 	isStmt()
 }
 
+type BooleanExpr struct {
+	token Token
+}
+
 type IntegerExpr struct {
 	token Token
 }
@@ -36,10 +40,38 @@ type PrintStmt struct {
 	expr Expr
 }
 
+type AssignmentStmt struct {
+	name  Token
+	value Expr
+}
+
+type BlockStmt struct {
+	open Token
+	body []Stmt
+}
+
+type IfStmt struct {
+	keyword   Token
+	condition Expr
+	thenBlock BlockStmt
+	elseBlock *BlockStmt
+}
+
+type WhileStmt struct {
+	keyword   Token
+	condition Expr
+	body      BlockStmt
+}
+
 func (NameExpr) isExpr()    {}
 func (IntegerExpr) isExpr() {}
 func (UnaryExpr) isExpr()   {}
 func (BinaryExpr) isExpr()  {}
+func (BooleanExpr) isExpr() {}
 
+func (BlockStmt) isStmt()       {}
+func (AssignmentStmt) isStmt()  {}
 func (DeclarationStmt) isStmt() {}
 func (PrintStmt) isStmt()       {}
+func (IfStmt) isStmt()          {}
+func (WhileStmt) isStmt()       {}
