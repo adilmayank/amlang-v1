@@ -1,0 +1,16 @@
+let limit = 5;
+let current = 1;
+let total = 0;
+
+while current <= limit {
+    total = total + current;
+    current = current + 1;
+}
+
+if total == 15 {
+    print true;
+} else {
+    print false;
+}
+
+print total;

@@ -1,0 +1,11 @@
+let remaining = 10;
+let current = 0;
+let next = 1;
+
+while remaining > 0 {
+    print current;
+    let following = current + next;
+    current = next;
+    next = following;
+    remaining = remaining - 1;
+}

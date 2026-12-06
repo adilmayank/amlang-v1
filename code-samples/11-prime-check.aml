@@ -1,0 +1,16 @@
+let candidate = 97;
+let divisor = 2;
+let prime = true;
+
+while divisor * divisor <= candidate {
+    let remainder = candidate - (candidate / divisor) * divisor;
+
+    if remainder == 0 {
+        prime = false;
+        divisor = candidate;
+    } else {
+        divisor = divisor + 1;
+    }
+}
+
+print prime;

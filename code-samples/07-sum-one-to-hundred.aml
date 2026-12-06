@@ -1,0 +1,9 @@
+let current = 1;
+let total = 0;
+
+while current <= 100 {
+    total = total + current;
+    current = current + 1;
+}
+
+print total;

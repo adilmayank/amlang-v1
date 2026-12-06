@@ -32,9 +32,11 @@ func (p *Parser) primary() (Expr, error) {
 		return NameExpr{token: p.advance()}, nil
 	case INTEGER: //	leaf
 		return IntegerExpr{token: p.advance()}, nil
+	case TRUE, FALSE: //	leaf
+		return BooleanExpr{token: p.advance()}, nil
 	case LEFT_PARANTHESIS:
 		p.advance() //	consume "("
-		inner, err := p.Sum()
+		inner, err := p.Equality()
 		if err != nil {
 			return nil, err
 		}
@@ -102,13 +104,84 @@ func (p *Parser) Product() (Expr, error) {
 
 }
 
+func (p *Parser) Comparison() (Expr, error) {
+	left, err := p.Sum()
+
+	if err != nil {
+		return nil, err
+	}
+
+	for p.peek().Kind == LESS || p.peek().Kind == LESS_EQUAL ||
+		p.peek().Kind == GREATER || p.peek().Kind == GREATER_EQUAL {
+		op := p.advance()
+		right, err := p.Sum()
+
+		if err != nil {
+			return nil, err
+		}
+
+		left = BinaryExpr{leftChild: left, token: op, rightChild: right}
+	}
+
+	return left, nil
+}
+
+func (p *Parser) Equality() (Expr, error) {
+	left, err := p.Comparison()
+
+	if err != nil {
+		return nil, err
+	}
+
+	for p.peek().Kind == EQUAL_EQUAL || p.peek().Kind == NOT_EQUAL {
+		op := p.advance()
+		right, err := p.Comparison()
+
+		if err != nil {
+			return nil, err
+		}
+
+		left = BinaryExpr{leftChild: left, token: op, rightChild: right}
+	}
+
+	return left, nil
+}
+
+func (p *Parser) block() (BlockStmt, error) {
+	open := p.peek()
+
+	if open.Kind != LEFT_BRACE {
+		return BlockStmt{}, open.problem("expected '{'")
+	}
+
+	p.advance() //	consume "{"
+
+	block := BlockStmt{open: open}
+
+	for p.peek().Kind != RIGHT_BRACE {
+		if p.peek().Kind == EOF {
+			return BlockStmt{}, p.peek().problem("expected '}'")
+		}
+		stmt, err := p.statement()
+		if err != nil {
+			return BlockStmt{}, err
+		}
+		block.body = append(block.body, stmt)
+	}
+
+	p.advance() //	consume "}"
+	return block, nil
+}
+
 func (p *Parser) statement() (Stmt, error) {
 	start := p.peek()
 	switch start.Kind {
+	case LEFT_BRACE:
+		return p.block()
 	case PRINT:
 		p.advance() //	Consume "print"
 
-		expr, err := p.Sum()
+		expr, err := p.Equality()
 		if err != nil {
 			return nil, err
 		}
@@ -133,7 +206,7 @@ func (p *Parser) statement() (Stmt, error) {
 		}
 		p.advance() //	consume "="
 
-		expr, err := p.Sum()
+		expr, err := p.Equality()
 		if err != nil {
 			return nil, err
 		}
@@ -144,6 +217,77 @@ func (p *Parser) statement() (Stmt, error) {
 		}
 		p.advance() //	consume ";"
 		return DeclarationStmt{name: identifier, initializer: expr}, nil
+
+	case IDENTIFIER:
+		target := p.advance()
+
+		if p.peek().Kind != EQUAL {
+			return nil, fmt.Errorf("%d:%d: expected '='", p.peek().Line, p.peek().Column)
+		}
+
+		p.advance() //	consume "="
+
+		expr, err := p.Equality()
+		if err != nil {
+			return nil, err
+		}
+
+		end := p.peek()
+		if end.Kind != SEMI_COLON {
+			return nil, fmt.Errorf("%d:%d: expected ';'", end.Line, end.Column)
+		}
+		p.advance() //	consume ";"
+		return AssignmentStmt{name: target, value: expr}, nil
+
+	case IF:
+		keyword := p.advance() //	consume 'if'
+
+		condition, err := p.Equality()
+		if err != nil {
+			return nil, err
+		}
+
+		thenBlock, err := p.block()
+		if err != nil {
+			return nil, err
+		}
+
+		ifStmt := IfStmt{
+			keyword:   keyword,
+			condition: condition,
+			thenBlock: thenBlock,
+		}
+
+		if p.peek().Kind == ELSE {
+			p.advance() //	consume 'else'
+
+			elseBlock, err := p.block()
+			if err != nil {
+				return nil, err
+			}
+			ifStmt.elseBlock = &elseBlock
+		}
+
+		return ifStmt, nil
+
+	case WHILE:
+		keyword := p.advance()
+
+		condition, err := p.Equality()
+		if err != nil {
+			return nil, err
+		}
+
+		body, err := p.block()
+		if err != nil {
+			return nil, err
+		}
+
+		return WhileStmt{
+			keyword:   keyword,
+			condition: condition,
+			body:      body,
+		}, nil
 
 	default:
 		return nil, fmt.Errorf("%d:%d: expected statement", start.Line, start.Column)

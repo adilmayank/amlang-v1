@@ -8,7 +8,19 @@ const tabKeys = ["tokens", "ast", "trace"];
 const countFormat = new Intl.NumberFormat();
 const tokenPageSize = 80;
 const phaseNames = { lexer: "Lexer", parser: "Parser", evaluation: "Evaluation" };
-const kindNames = { bind: "Declaration", print: "Print", integer: "Integer", name: "Name", unary: "Unary", binary: "Binary" };
+const kindNames = {
+  bind: "Declaration",
+  assign: "Assignment",
+  print: "Print",
+  block: "Block",
+  if: "If",
+  while: "While",
+  integer: "Integer",
+  boolean: "Boolean",
+  name: "Name",
+  unary: "Unary",
+  binary: "Binary",
+};
 
 let sampleNames = [];
 let activeFile = "";
@@ -47,12 +59,20 @@ function syncEditorScroll() {
 function updateEditor() {
   const text = source.value;
   const highlighted = document.createDocumentFragment();
-  const lexicalChunks = /[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[+\-*/=();]/g;
+  const lexicalChunks = /[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[+\-*/=(){};<>!]/g;
   let offset = 0;
   for (const match of text.matchAll(lexicalChunks)) {
     const word = match[0];
     let className = "";
-    if (word === "let" || word === "print") className = "syntax-keyword";
+    if (
+      word === "let" ||
+      word === "print" ||
+      word === "true" ||
+      word === "false" ||
+      word === "if" ||
+      word === "else" ||
+      word === "while"
+    ) className = "syntax-keyword";
     else if (/^[0-9]/.test(word)) className = "syntax-number";
     else if (!/^[A-Za-z_]/.test(word)) className = "syntax-symbol";
     if (!className) continue;
@@ -200,7 +220,7 @@ function renderStage(focusID) {
   }
   stage.setAttribute("aria-labelledby", "tab-" + activeTab);
   stage.replaceChildren();
-  byID("stage-hint").textContent = { tokens: "Token stream", ast: "Syntax tree", trace: "Post-order traversal" }[activeTab];
+  byID("stage-hint").textContent = { tokens: "Token stream", ast: "Syntax tree", trace: "Executed steps", }[activeTab];
   if (!report) {
     stage.append(element("p", "empty-state", "Run source to inspect the interpreter."));
     return;
@@ -261,7 +281,17 @@ function renderTokens() {
 }
 
 function statementName(node, index) {
-  return (index + 1) + ". " + (node.kind === "bind" ? "let " + node.text : "print");
+  let label = kindNames[node.kind] || node.kind;
+
+  if (node.kind === "bind") {
+    label = "let " + node.text;
+  }
+
+  if (node.kind === "assign") {
+    label = node.text + " =";
+  }
+
+  return (index + 1) + ". " + label;
 }
 
 function statementSelector(index, onChange, count = report.statements.length) {
@@ -333,7 +363,10 @@ function renderTrace() {
     return;
   }
   const focus = trace[traceIndex];
-  const toolbar = makeToolbar("Evaluation order", "Left child → right child → parent");
+  const toolbar = makeToolbar(
+    "Evaluation order",
+    "Follow the executed expressions and statements.",
+  );
   toolbar.append(statementSelector(focus.statement - 1, (index) => {
     traceIndex = trace.findIndex((entry) => entry.statement === index + 1);
     renderStage("statement-select");
@@ -413,6 +446,8 @@ updateEditor();
 renderResult();
 refreshSamples().then((loaded) => {
   if (sourceRevision !== 0 || running) return;
-  if (loaded && sampleNames.includes("program.aml")) loadSample("program.aml", true);
+  if (loaded && sampleNames.includes("01-arithmetic-precedence.aml")) {
+    loadSample("01-arithmetic-precedence.aml", true);
+  }
   else runSource();
 });

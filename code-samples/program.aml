@@ -1,4 +1,0 @@
-let price = 100;
-let quantity = 3;
-print price * quantity;
-print -(quantity + 2) / 2;
