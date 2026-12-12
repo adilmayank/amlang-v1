@@ -36,7 +36,7 @@ func (p *Parser) primary() (Expr, error) {
 		return BooleanExpr{token: p.advance()}, nil
 	case LEFT_PARANTHESIS:
 		p.advance() //	consume "("
-		inner, err := p.Equality()
+		inner, err := p.LogicalOR()
 		if err != nil {
 			return nil, err
 		}
@@ -54,17 +54,20 @@ func (p *Parser) primary() (Expr, error) {
 }
 
 func (p *Parser) Prefix() (Expr, error) {
-	if p.peek().Kind != SUBTRACT {
+
+	op := p.peek()
+
+	switch op.Kind {
+	case NOT, SUBTRACT:
+		p.advance()
+		child, err := p.Prefix()
+		if err != nil {
+			return nil, err
+		}
+		return UnaryExpr{token: op, child: child}, nil
+	default:
 		return p.primary()
 	}
-
-	op := p.advance()
-	child, err := p.Prefix()
-	if err != nil {
-		return nil, err
-	}
-
-	return UnaryExpr{token: op, child: child}, nil
 }
 
 func (p *Parser) Sum() (Expr, error) {
@@ -181,7 +184,7 @@ func (p *Parser) statement() (Stmt, error) {
 	case PRINT:
 		p.advance() //	Consume "print"
 
-		expr, err := p.Equality()
+		expr, err := p.LogicalOR()
 		if err != nil {
 			return nil, err
 		}
@@ -206,7 +209,7 @@ func (p *Parser) statement() (Stmt, error) {
 		}
 		p.advance() //	consume "="
 
-		expr, err := p.Equality()
+		expr, err := p.LogicalOR()
 		if err != nil {
 			return nil, err
 		}
@@ -227,7 +230,7 @@ func (p *Parser) statement() (Stmt, error) {
 
 		p.advance() //	consume "="
 
-		expr, err := p.Equality()
+		expr, err := p.LogicalOR()
 		if err != nil {
 			return nil, err
 		}
@@ -242,7 +245,7 @@ func (p *Parser) statement() (Stmt, error) {
 	case IF:
 		keyword := p.advance() //	consume 'if'
 
-		condition, err := p.Equality()
+		condition, err := p.LogicalOR()
 		if err != nil {
 			return nil, err
 		}
@@ -273,7 +276,7 @@ func (p *Parser) statement() (Stmt, error) {
 	case WHILE:
 		keyword := p.advance()
 
-		condition, err := p.Equality()
+		condition, err := p.LogicalOR()
 		if err != nil {
 			return nil, err
 		}
@@ -307,4 +310,43 @@ func (p *Parser) Parse() ([]Stmt, error) {
 	}
 
 	return statements, nil
+}
+
+func (p *Parser) LogicalAND() (Expr, error) {
+	left, err := p.Equality()
+	if err != nil {
+		return nil, err
+	}
+
+	for p.peek().Kind == AND {
+		op := p.advance()
+		right, err := p.Equality()
+		if err != nil {
+			return nil, err
+		}
+
+		left = BinaryExpr{leftChild: left, token: op, rightChild: right}
+	}
+
+	return left, nil
+
+}
+
+func (p *Parser) LogicalOR() (Expr, error) {
+	left, err := p.LogicalAND()
+	if err != nil {
+		return nil, err
+	}
+
+	for p.peek().Kind == OR {
+		op := p.advance()
+		right, err := p.LogicalAND()
+		if err != nil {
+			return nil, err
+		}
+
+		left = BinaryExpr{leftChild: left, token: op, rightChild: right}
+	}
+
+	return left, nil
 }

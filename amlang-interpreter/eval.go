@@ -120,16 +120,64 @@ func evaluateObserved(expr Expr, env *Environment, observe expressionObserver) (
 			return Value{}, err
 		}
 
-		if res.kind != intKind {
-			return Value{}, expr.token.problem("- requires an integer")
+		switch expr.token.Kind {
+		case SUBTRACT:
+			if res.kind != intKind {
+				return Value{}, expr.token.problem("- requires an integer")
+			}
+			return intValue(new(big.Int).Neg(res.number)), nil
+		case NOT:
+			if res.kind != boolKind {
+				return Value{}, expr.token.problem("! requires a Boolean")
+			}
+			return boolValue(!res.truth), nil
+		default:
+			return Value{}, expr.token.problem("unknown unary operator " + expr.token.Text)
 		}
 
-		negated := new(big.Int).Neg(res.number)
-		return intValue(negated), nil
 	case BinaryExpr:
 		left, err := evaluateObserved(expr.leftChild, env, observe)
 		if err != nil {
 			return Value{}, err
+		}
+
+		switch expr.token.Kind {
+		case AND:
+			if left.kind != boolKind {
+				return Value{}, expr.token.problem("&& requires a Boolean")
+			}
+
+			if !left.truth {
+				return boolValue(false), nil
+			}
+
+			right, err := evaluateObserved(expr.rightChild, env, observe)
+			if err != nil {
+				return Value{}, err
+			}
+
+			if right.kind != boolKind {
+				return Value{}, expr.token.problem("&& requires a Boolean")
+			}
+			return boolValue(right.truth), nil
+		case OR:
+			if left.kind != boolKind {
+				return Value{}, expr.token.problem("|| requires a Boolean")
+			}
+
+			if left.truth {
+				return boolValue(true), nil
+			}
+
+			right, err := evaluateObserved(expr.rightChild, env, observe)
+			if err != nil {
+				return Value{}, err
+			}
+
+			if right.kind != boolKind {
+				return Value{}, expr.token.problem("|| requires a Boolean")
+			}
+			return boolValue(right.truth), nil
 		}
 
 		right, err := evaluateObserved(expr.rightChild, env, observe)

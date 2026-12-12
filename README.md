@@ -1,6 +1,6 @@
 # amlang
 
-amlang (short for **Adil Mayank Language**) is a small interpreted language I built in Go as a learning side project. It supports arbitrary-precision integers, Booleans, expressions, reassignment, lexical block scope, conditionals, loops, and printing values.
+amlang (short for **Adil Mayank Language**) is a small interpreted language I built in Go as a learning side project. It supports arbitrary-precision integers, Booleans, expressions, reassignment, lexical block scope, conditionals, loops, and printing values. Version 3 adds Boolean negation and short-circuit evaluation.
 
 The project includes:
 
@@ -48,10 +48,13 @@ The lexer recognizes the following tokens:
 | Values | integer literals, Boolean literals, identifiers |
 | Arithmetic | `+`, `-`, `*`, `/` |
 | Comparison | `<`, `<=`, `>`, `>=`, `==`, `!=` |
+| Boolean logic | `!`, `&&`, `\|\|` |
 | Syntax | `=`, `;`, `(`, `)`, `{`, `}` |
 | End marker | `EOF` |
 
 Identifiers are case-sensitive and follow `[A-Za-z_][A-Za-z0-9_]*`. Keywords are reserved only when the complete lowercase name matches: `while` is a keyword, while `while2` and `If` are identifiers. Programs written for v1 that used `true`, `false`, `if`, `else`, or `while` as variable names must rename those variables in v2.
+
+V3 adds no reserved words. A standalone `!` is now a NOT token, and `!=` still means inequality. Each `&&` or `||` must be written as an adjacent pair. A single `&` or `|` is a lexer error.
 
 Declarations, assignments, and `print` statements end with semicolons. Blocks, conditionals, and loops end with their closing brace.
 
@@ -71,12 +74,14 @@ printStmt   → "print" expression ";"
 block       → "{" statement* "}"
 ifStmt      → "if" expression block ("else" block)?
 whileStmt   → "while" expression block
-expression  → equality
+expression  → logicalOr
+logicalOr   → logicalAnd ("||" logicalAnd)*
+logicalAnd  → equality ("&&" equality)*
 equality    → comparison (("==" | "!=") comparison)*
 comparison  → sum (("<" | "<=" | ">" | ">=") sum)*
 sum         → product (("+" | "-") product)*
 product     → prefix (("*" | "/") prefix)*
-prefix      → "-" prefix | primary
+prefix      → ("-" | "!") prefix | primary
 primary     → INTEGER
             | "true"
             | "false"
@@ -84,11 +89,23 @@ primary     → INTEGER
             | "(" expression ")"
 ```
 
-From highest to lowest, precedence is parentheses, unary minus, multiplication and division, addition and subtraction, ordering, then equality. Binary operators at the same precedence group left to right. Division truncates toward zero.
+From highest to lowest, precedence is parentheses, unary `-` and `!`, multiplication and division, addition and subtraction, ordering, equality, `&&`, then `||`. Binary operators at the same precedence group left to right. Division truncates toward zero.
 
 Arithmetic and ordering require integer operands. Equality accepts two integers or two Booleans of the same type. An `if` or `while` condition must be Boolean. Assignment is a statement rather than an expression and updates the nearest visible declaration.
 
 Each executed block creates a child scope. A declaration may shadow a name from an outer scope, while assignment updates the nearest environment that already owns the name. Every execution of a loop body gets a fresh child scope, so its local declarations do not leak into the next iteration.
+
+### Boolean logic
+
+`!` flips a Boolean. For `&&` and `||`, the evaluator checks that the left operand is Boolean first. AND returns immediately when the left operand is `false`, and OR returns immediately when it is `true`. Otherwise, the evaluator reads the right operand and requires a Boolean there too.
+
+```aml
+let divisor = 0;
+print divisor != 0 && 10 / divisor > 2;
+print true || missing;
+```
+
+This prints `false` and then `true`. The division and name lookup are skipped. Both right operands still appear in the syntax tree, and the evaluation trace records only the nodes that actually ran.
 
 ### Positioned errors
 
@@ -103,6 +120,8 @@ reports:
 ```text
 1:9: == requires operands of the same type
 ```
+
+`print 0 || missing;` reports `1:9: || requires a Boolean` before looking up `missing`. The CLI prepends the input file path to the diagnostic.
 
 ## How it works
 
@@ -130,6 +149,20 @@ Run a sample through the CLI:
 ```bash
 go -C amlang-interpreter run . ../code-samples/01-arithmetic-precedence.aml
 ```
+
+### Core sample programs
+
+These five examples form a fixed sequence from basic expressions to a small algorithm. Future samples can be added after them. Each value shown in the output column prints on its own line.
+
+| Program | What it shows | Output |
+| --- | --- | --- |
+| [01 · Arithmetic precedence](code-samples/01-arithmetic-precedence.aml) | Operator precedence, parentheses, left grouping, and truncating division | `14`, `20`, `5`, `-2` |
+| [02 · Booleans and comparisons](code-samples/02-booleans-and-comparisons.aml) | Ordering, equality, and comparing arithmetic results | `false`, `true`, `true`, `true`, `true` |
+| [03 · Block scope](code-samples/03-block-scope.aml) | Updating an outer binding, then shadowing it inside a block | `11`, `2` |
+| [04 · Boolean logic](code-samples/04-boolean-logic.aml) | A guarded loop, an OR condition, negation, and a skipped name lookup | `2`, `4`, `true`, `false` |
+| [05 · Prime check](code-samples/05-prime-check.aml) | Trial division with an early exit and a remainder computed from integer division | `true` |
+
+### Workbench
 
 Start the web workbench:
 
