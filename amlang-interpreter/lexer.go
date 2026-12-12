@@ -77,15 +77,25 @@ func lex(source []byte) ([]Token, error) {
 			kind = TokenKind(string(source[start:idx]))
 
 		case ch == '!':
-			if idx >= len(source) || source[idx] != '=' {
+			kind = NOT
+
+			if idx < len(source) && string(source[idx]) == string(EQUAL) {
+				idx++
+				kind = NOT_EQUAL
+			}
+
+		case ch == '&' || ch == '|':
+			if idx >= len(source) || source[idx] != ch {
 				bad, _ := utf8.DecodeRuneInString(string(source[start:]))
-				return nil, fmt.Errorf(
-					"%d:%d: unexpected character %q",
-					line, column, bad,
-				)
+				return nil, fmt.Errorf("%d:%d: unexpected character %q", line, column, bad)
+			}
+
+			if ch == '&' {
+				kind = TokenKind(AND)
+			} else {
+				kind = TokenKind(OR)
 			}
 			idx++
-			kind = NOT_EQUAL
 		case ch == '+' || ch == '-' || ch == '/' || ch == '*' ||
 			ch == '(' || ch == ')' || ch == ';' || ch == '}' ||
 			ch == '{':

@@ -1,0 +1,14 @@
+let current = 0;
+let limit = 5;
+let enabled = true;
+
+while enabled && current < limit {
+    current = current + 1;
+
+    if current == 2 || current == 4 {
+        print current;
+    }
+}
+
+print !(current < limit);
+print false && missing;

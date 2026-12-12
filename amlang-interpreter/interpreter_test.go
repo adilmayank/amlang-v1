@@ -343,17 +343,18 @@ func TestV2OperatorTokens(t *testing.T) {
 		}
 	})
 
-	t.Run("lone bang is invalid", func(t *testing.T) {
+	t.Run("lone bang is NOT", func(t *testing.T) {
 		got, err := lex([]byte("!"))
-		if got != nil {
-			t.Fatalf("got tokens %+v, want nil", got)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if err == nil || err.Error() != "1:1: unexpected character '!'" {
-			t.Fatalf(
-				"got error %v, want %q",
-				err,
-				"1:1: unexpected character '!'",
-			)
+
+		want := []Token{
+			{Kind: NOT, Text: "!", Line: 1, Column: 1},
+			{Kind: EOF, Line: 1, Column: 2},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %+v, want %+v", got, want)
 		}
 	})
 }

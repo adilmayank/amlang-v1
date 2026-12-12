@@ -33,6 +33,11 @@ const (
 	ELSE  TokenKind = "else"
 	WHILE TokenKind = "while"
 
+	NOT TokenKind = "!"
+
+	AND TokenKind = "&&"
+	OR  TokenKind = "||"
+
 	LEFT_BRACE  TokenKind = "{"
 	RIGHT_BRACE TokenKind = "}"
 

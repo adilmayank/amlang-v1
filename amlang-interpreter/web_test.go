@@ -233,3 +233,60 @@ func TestV2Report(t *testing.T) {
 		t.Fatalf("printed values = %q, want %q", got, want)
 	}
 }
+
+func TestV3Report(t *testing.T) {
+	handler := newWebHandler(t.TempDir())
+
+	for _, tc := range []struct {
+		name, source, operator, want string
+	}{
+		{"AND skips right", "print false && missing;", "&&", "false"},
+		{"OR skips right", "print true || missing;", "||", "true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			request := httptest.NewRequest(http.MethodPost, "/api/run", strings.NewReader(tc.source))
+			handler.ServeHTTP(response, request)
+
+			if response.Code != http.StatusOK {
+				t.Fatalf("status %d, body %q", response.Code, response.Body.String())
+			}
+
+			var report runReport
+			if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
+				t.Fatal(err)
+			}
+			if report.Phase != "complete" || report.Error != "" || report.Output != tc.want+"\n" {
+				t.Fatalf("phase %q, output %q, error %q", report.Phase, report.Output, report.Error)
+			}
+
+			if len(report.Statements) != 1 || len(report.Statements[0].Children) != 1 {
+				t.Fatalf("expected one print statement with one expression, got %+v", report.Statements)
+			}
+			printNode := report.Statements[0]
+			root := printNode.Children[0]
+			if root.Kind != "binary" || root.Text != tc.operator || len(root.Children) != 2 {
+				t.Fatalf("unexpected operator node: %+v", root)
+			}
+
+			right := root.Children[1]
+			if right.Kind != "name" || right.Text != "missing" {
+				t.Fatalf("expected missing in the AST, got %+v", right)
+			}
+
+			wantIDs := []string{root.Children[0].ID, root.ID, printNode.ID}
+			if len(report.Trace) != len(wantIDs) {
+				t.Fatalf("got %d trace entries, want %d", len(report.Trace), len(wantIDs))
+			}
+			for i, step := range report.Trace {
+				if step.NodeID == right.ID {
+					t.Fatalf("skipped operand appeared in the trace: %+v", step)
+				}
+				if step.NodeID != wantIDs[i] || step.Value != tc.want || step.Error != "" {
+					t.Fatalf("trace[%d] = %+v, want node %q with value %q and no error",
+						i, step, wantIDs[i], tc.want)
+				}
+			}
+		})
+	}
+}
