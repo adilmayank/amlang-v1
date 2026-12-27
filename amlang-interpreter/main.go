@@ -62,7 +62,7 @@ func runProgram(source []byte, out io.Writer, report *runReport) error {
 	}
 	report.Statements = describeProgram(stmts)
 	report.Phase = "evaluation"
-	if err := executeObserved(stmts, out, &report.Trace); err != nil {
+	if err := executeObserved(stmts, out, report); err != nil {
 		return err
 	}
 	report.Phase = "complete"

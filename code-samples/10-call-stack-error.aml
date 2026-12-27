@@ -1,0 +1,10 @@
+fn average(total, count) {
+    return total / count;
+}
+
+fn report_average(total, count) {
+    return average(total, count);
+}
+
+print report_average(84, 4);
+print report_average(0, 0);

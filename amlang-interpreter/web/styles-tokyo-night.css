@@ -155,6 +155,7 @@ h3 { font-size: .8rem; font-weight: 600; color: var(--muted); text-transform: up
 .code-area textarea:focus-visible { outline-offset: -2px; }
 .code-area textarea::selection { color: transparent; background: var(--selection); }
 .syntax-keyword { color: var(--purple); font-weight: 600; }
+.syntax-function-keyword { color: var(--accent); }
 .syntax-number { color: var(--orange); }
 .syntax-symbol { color: var(--cyan); }
 .source-footer { display: flex; justify-content: space-between; gap: 12px; margin: 10px 2px 0; color: var(--muted); font: .75rem var(--mono); }
@@ -228,7 +229,26 @@ tr:nth-child(even) td { background: var(--row-alt); }
 .trace-arrow { align-self: center; color: var(--accent); font-size: 1.05rem; }
 .trace-detail { min-height: 36px; margin: 8px 0 0; color: var(--muted); font: .77rem/1.5 var(--mono); overflow-wrap: anywhere; }
 .trace-detail[data-error="true"] { color: var(--error); }
-.trace-diagram { min-height: 260px; margin-top: 10px; }
+.trace-inspection { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.trace-inspection .trace-diagram { flex: 2 1 15rem; min-width: 0; min-height: 260px; }
+.call-stack {
+  flex: 1 1 12rem; min-width: 0; align-self: start;
+  padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+}
+.call-stack-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; margin-bottom: 8px; }
+.call-stack-header h3 { margin: 0; font-size: .9rem; }
+.call-stack-depth, .call-stack-site, .call-stack-state { color: var(--muted); font: .72rem/1.4 var(--mono); }
+.call-stack-depth { white-space: nowrap; }
+.call-stack-frames {
+  display: grid; gap: 4px; max-height: 16rem; overflow: auto; list-style: none; padding: 0; margin: 0;
+  scrollbar-gutter: stable;
+}
+.call-stack-frame {
+  display: grid; gap: 2px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 5px;
+}
+.call-stack-frame[aria-current="true"] { border-color: var(--accent); background: var(--soft-accent); }
+.call-stack-name { overflow-wrap: anywhere; font: .79rem/1.45 var(--mono); }
+.call-stack-state { color: var(--accent); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 6px; border: 2px solid var(--inset); }
 ::-webkit-scrollbar-track { background: transparent; }

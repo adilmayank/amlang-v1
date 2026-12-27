@@ -55,6 +55,10 @@ func lex(source []byte) ([]Token, error) {
 			switch term := string(source[start:idx]); term {
 			case "let":
 				kind = LET
+			case "fn":
+				kind = FN
+			case "return":
+				kind = RETURN
 			case "print":
 				kind = PRINT
 			case "while":
@@ -98,7 +102,7 @@ func lex(source []byte) ([]Token, error) {
 			idx++
 		case ch == '+' || ch == '-' || ch == '/' || ch == '*' ||
 			ch == '(' || ch == ')' || ch == ';' || ch == '}' ||
-			ch == '{':
+			ch == '{' || ch == ',':
 			kind = TokenKind(ch)
 
 		default:

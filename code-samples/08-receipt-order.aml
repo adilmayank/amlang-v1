@@ -1,0 +1,13 @@
+let last_receipt = 100;
+
+fn issue_receipt() {
+    last_receipt = last_receipt + 1;
+    return last_receipt;
+}
+
+fn receipt_gap(first, last) {
+    return last - first;
+}
+
+print receipt_gap(issue_receipt(), issue_receipt());
+print last_receipt;

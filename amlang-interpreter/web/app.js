@@ -15,6 +15,10 @@ const kindNames = {
   block: "Block",
   if: "If",
   while: "While",
+  function: "Function",
+  parameter: "Parameter",
+  return: "Return",
+  call: "Call",
   integer: "Integer",
   boolean: "Boolean",
   name: "Name",
@@ -59,12 +63,14 @@ function syncEditorScroll() {
 function updateEditor() {
   const text = source.value;
   const highlighted = document.createDocumentFragment();
-  const lexicalChunks = /[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[+\-*/=(){};<>!]/g;
+  const lexicalChunks = /[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[+\-*/=(){};,<>!]/g;
   let offset = 0;
   for (const match of text.matchAll(lexicalChunks)) {
     const word = match[0];
     let className = "";
-    if (
+    if (word === "fn" || word === "return") {
+      className = "syntax-keyword syntax-function-keyword";
+    } else if (
       word === "let" ||
       word === "print" ||
       word === "true" ||
@@ -353,7 +359,50 @@ function renderAST() {
 function stepName(step) {
   if (step.kind === "bind") return "Bind " + step.text;
   if (step.kind === "print") return "Print";
+  if (step.kind === "enter") return "Enter " + step.text;
+  if (step.kind === "return") return "Return";
   return (kindNames[step.kind] || step.kind) + " " + (step.text || "");
+}
+
+function renderCallStack(step, stepIndex) {
+  const panel = element("section", "call-stack");
+  const heading = element("h3", "", "Call stack");
+  heading.id = "call-stack-title";
+  panel.setAttribute("aria-labelledby", heading.id);
+  const header = element("div", "call-stack-header");
+  header.append(heading, element("span", "call-stack-depth", "Depth " + countFormat.format(step.depth)));
+  panel.append(header);
+
+  const list = element("ol", "call-stack-frames");
+  list.setAttribute("aria-label", "Frames, innermost first");
+  list.setAttribute("role", "list");
+  for (let id = step.frameId; id > 0;) {
+    const frame = report.callFrames[id - 1];
+    const row = element("li", "call-stack-frame");
+    const values = (frame.parameters || []).map((parameter) => {
+      const value = parameter.values.findLast((revision) => revision.step <= stepIndex);
+      return parameter.name + " = " + value.value;
+    });
+    row.append(
+      element("code", "call-stack-name", frame.name + "(" + values.join(", ") + ")"),
+      element("span", "call-stack-site", "Called at " + frame.line + ":" + frame.column),
+    );
+    if (id === step.frameId) {
+      row.setAttribute("aria-current", "true");
+      if (step.kind === "return" && !step.error) {
+        row.append(element("span", "call-stack-state", "Returning"));
+      }
+    }
+    list.append(row);
+    id = frame.parentId;
+  }
+
+  const program = element("li", "call-stack-frame");
+  program.append(element("code", "call-stack-name", "Program"));
+  if (step.frameId === 0) program.setAttribute("aria-current", "true");
+  list.append(program);
+  panel.append(list);
+  return panel;
 }
 
 function renderTrace() {
@@ -368,9 +417,10 @@ function renderTrace() {
     "Follow the executed expressions and statements.",
   );
   toolbar.append(statementSelector(focus.statement - 1, (index) => {
-    traceIndex = trace.findIndex((entry) => entry.statement === index + 1);
+    const match = trace.findIndex((entry) => entry.statement === index + 1);
+    if (match >= 0) traceIndex = match;
     renderStage("statement-select");
-  }, trace.at(-1).statement));
+  }));
   stage.append(toolbar);
 
   const steps = element("div", "trace-steps");
@@ -398,7 +448,7 @@ function renderTrace() {
   }
   stage.append(steps);
 
-  const detail = element("p", "trace-detail", focus.error || stepName(focus) + " → " + (focus.value || "—"));
+  const detail = element("p", "trace-detail", focus.error || (focus.kind === "enter" ? stepName(focus) : stepName(focus) + " → " + (focus.value || "—")));
   detail.dataset.error = String(Boolean(focus.error));
   stage.append(detail);
   const pager = element("div", "pager");
@@ -407,7 +457,9 @@ function renderTrace() {
     element("span", "", (traceIndex + 1) + " / " + countFormat.format(trace.length)),
     button("Next", () => { traceIndex++; renderStage("trace-next"); }, { disabled: traceIndex === trace.length - 1, id: "trace-next" }),
   );
-  stage.append(pager, makeDiagram(focus.statement - 1, focus.nodeId));
+  const inspection = element("div", "trace-inspection");
+  inspection.append(renderCallStack(focus, traceIndex), makeDiagram(focus.statement - 1, focus.nodeId));
+  stage.append(pager, inspection);
   steps.querySelector('[aria-current="step"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 

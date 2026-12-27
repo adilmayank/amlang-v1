@@ -108,6 +108,137 @@ func TestWebEvaluation(t *testing.T) {
 	}
 }
 
+func TestV4WorkbenchCallTrace(t *testing.T) {
+	const source = `print false && missing();
+print f(1);
+fn f(x) { return x + 1; }
+fn unused() { print 99; }`
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/api/run", strings.NewReader(source))
+	newWebHandler(t.TempDir()).ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %q", response.Code, response.Body)
+	}
+	var report runReport
+	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Phase != "complete" || report.Error != "" || report.Output != "false\n2\n" {
+		t.Fatalf("phase = %q, output = %q, error = %q", report.Phase, report.Output, report.Error)
+	}
+	if len(report.Statements) != 4 {
+		t.Fatalf("got %d syntax trees, want 4", len(report.Statements))
+	}
+	owners := make(map[string]int)
+	var visit func(treeNode, int)
+	visit = func(node treeNode, statement int) {
+		owners[node.ID] = statement
+		for _, child := range node.Children {
+			visit(child, statement)
+		}
+	}
+	for i, node := range report.Statements {
+		visit(node, i+1)
+	}
+	skipped := report.Statements[0].Children[0].Children[1]
+	if skipped.Kind != "call" || skipped.Text != "missing" {
+		t.Fatalf("skipped call is missing from the syntax tree: %+v", skipped)
+	}
+	var kinds []string
+	var statements []int
+	for _, step := range report.Trace {
+		if owner, ok := owners[step.NodeID]; !ok || owner != step.Statement {
+			t.Fatalf("trace step references a node outside its owning statement: %+v", step)
+		}
+		if step.NodeID == skipped.ID {
+			t.Fatalf("short-circuited call appeared in the trace: %+v", step)
+		}
+		kinds = append(kinds, step.Kind)
+		statements = append(statements, step.Statement)
+	}
+	if want := "boolean,binary,print,integer,enter,name,integer,binary,return,call,print"; strings.Join(kinds, ",") != want {
+		t.Fatalf("trace kinds = %v, want %s", kinds, want)
+	}
+	if want := []int{1, 1, 1, 2, 3, 3, 3, 3, 3, 2, 2}; !reflect.DeepEqual(statements, want) {
+		t.Fatalf("trace statements = %v, want %v", statements, want)
+	}
+}
+
+func TestWorkbenchRecursiveCallStack(t *testing.T) {
+	const source = `fn down(n) {
+    if n == 0 { return 10; }
+    n = n - 1;
+    return down(n) + 1;
+}
+print down(2);`
+	var out bytes.Buffer
+	var report runReport
+	if err := runProgram([]byte(source), &out, &report); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "12\n" {
+		t.Fatalf("output = %q, want 12", got)
+	}
+	if len(report.CallFrames) != 3 {
+		t.Fatalf("call frames = %+v, want three invocations", report.CallFrames)
+	}
+	var entries, returns []int
+	for i, step := range report.Trace {
+		switch step.Kind {
+		case "enter":
+			iFrame := len(entries)
+			if iFrame >= len(report.CallFrames) || step.FrameID != iFrame+1 || step.Depth != iFrame+1 {
+				t.Fatalf("unexpected entry frame: %+v", step)
+			}
+			frame := report.CallFrames[iFrame]
+			line, column := 4, 12
+			if iFrame == 0 {
+				line, column = 6, 7
+			}
+			if frame.ParentID != iFrame || frame.Name != "down" || frame.Line != line || frame.Column != column {
+				t.Fatalf("frame %d has unexpected call site or parent: %+v", iFrame+1, frame)
+			}
+			entries = append(entries, i)
+		case "return":
+			returns = append(returns, step.Depth)
+		}
+	}
+	if len(entries) != 3 || !reflect.DeepEqual(returns, []int{3, 2, 1}) {
+		t.Fatalf("entries = %v, return depths = %v", entries, returns)
+	}
+	outer := report.CallFrames[0].Parameters
+	if len(outer) != 1 || outer[0].Name != "n" || len(outer[0].Values) != 2 {
+		t.Fatalf("outer parameter history = %+v", outer)
+	}
+	initial, updated := outer[0].Values[0], outer[0].Values[1]
+	if initial.Step != entries[0] || initial.Value != "2" || updated.Value != "1" ||
+		updated.Step <= initial.Step || updated.Step >= entries[1] ||
+		report.Trace[updated.Step].Kind != "assign" || report.Trace[updated.Step].FrameID != 1 {
+		t.Fatalf("unexpected history for n: %+v", outer[0].Values)
+	}
+	if last := report.Trace[len(report.Trace)-1]; last.FrameID != 0 || last.Depth != 0 || last.Kind != "print" {
+		t.Fatalf("last step = %+v, want the program print at depth zero", last)
+	}
+}
+
+func TestWorkbenchRetainsCallStackOnError(t *testing.T) {
+	const source = `fn a() { return b(); }
+fn b() { return missing(); }
+print a();`
+	var out bytes.Buffer
+	var report runReport
+	if err := runProgram([]byte(source), &out, &report); err == nil || !strings.Contains(err.Error(), "undefined function missing") {
+		t.Fatalf("runProgram error = %v, want undefined function", err)
+	}
+	if len(report.CallFrames) != 2 {
+		t.Fatalf("call frames = %+v, want only the two entered calls", report.CallFrames)
+	}
+	last := report.Trace[len(report.Trace)-1]
+	if last.Statement != 3 || last.Kind != "print" || last.Error == "" || last.Depth != 2 || last.FrameID != 2 {
+		t.Fatalf("last error step lost the active call stack: %+v", last)
+	}
+}
+
 func TestV2Report(t *testing.T) {
 	source := []byte(
 		"let i=0;" +

@@ -1,0 +1,14 @@
+print ticket_total(5, 1200);
+print ticket_total(2, 1200);
+
+fn ticket_total(seats, price_in_cents) {
+    let subtotal = seats * price_in_cents;
+    return subtotal - group_discount(seats, subtotal);
+}
+
+fn group_discount(seats, subtotal) {
+    if seats >= 5 {
+        return subtotal / 10;
+    }
+    return 0;
+}

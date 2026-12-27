@@ -1,0 +1,19 @@
+let item_count = 17;
+let box_capacity = 6;
+
+fn boxes_needed(remaining, capacity) {
+    let boxes = 0;
+
+    while remaining > capacity {
+        boxes = boxes + 1;
+        remaining = remaining - capacity;
+    }
+
+    if remaining > 0 {
+        return boxes + 1;
+    }
+    return boxes;
+}
+
+print boxes_needed(item_count, box_capacity);
+print item_count;

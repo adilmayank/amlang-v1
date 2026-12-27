@@ -47,6 +47,10 @@ const (
 	LESS_EQUAL    TokenKind = "<="
 	GREATER       TokenKind = ">"
 	GREATER_EQUAL TokenKind = ">="
+
+	FN     TokenKind = "fn"
+	RETURN TokenKind = "return"
+	COMMA  TokenKind = ","
 )
 
 func (t Token) problem(message string) error {

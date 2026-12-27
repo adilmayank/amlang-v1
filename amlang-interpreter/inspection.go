@@ -9,6 +9,7 @@ type runReport struct {
 	Tokens     []Token          `json:"tokens"`
 	Statements []treeNode       `json:"statements"`
 	Trace      []evaluationStep `json:"trace"`
+	CallFrames []callFrameTrace `json:"callFrames,omitempty"`
 	Output     string           `json:"output"`
 	Error      string           `json:"error,omitempty"`
 }
@@ -31,6 +32,27 @@ type evaluationStep struct {
 	Column    int    `json:"column,omitempty"`
 	Value     string `json:"value,omitempty"`
 	Error     string `json:"error,omitempty"`
+	FrameID   int    `json:"frameId"`
+	Depth     int    `json:"depth"`
+}
+
+// Call frame IDs are one-based indices into CallFrames. Zero is the program.
+type callFrameTrace struct {
+	ParentID   int                  `json:"parentId"`
+	Name       string               `json:"name"`
+	Line       int                  `json:"line"`
+	Column     int                  `json:"column"`
+	Parameters []callParameterTrace `json:"parameters,omitempty"`
+}
+
+type callParameterTrace struct {
+	Name   string                `json:"name"`
+	Values []parameterValueTrace `json:"values"`
+}
+
+type parameterValueTrace struct {
+	Step  int    `json:"step"`
+	Value string `json:"value"`
 }
 
 func describeProgram(statements []Stmt) []treeNode {
@@ -51,6 +73,14 @@ func describeStatement(id string, stmt Stmt) treeNode {
 	var token Token
 
 	switch stmt := stmt.(type) {
+	case FunctionStmt:
+		node.Kind = "function"
+		token = stmt.name
+
+	case ReturnStmt:
+		node.Kind = "return"
+		token = stmt.keyword
+
 	case DeclarationStmt:
 		node.Kind = "bind"
 		token = stmt.name
@@ -97,6 +127,9 @@ func describeExpression(expr Expr) (treeNode, []Expr) {
 	var token Token
 	var children []Expr
 	switch expr := expr.(type) {
+	case CallExpr:
+		kind, token = "call", expr.token
+		children = expr.arguments
 	case IntegerExpr:
 		kind, token = "integer", expr.token
 	case NameExpr:
@@ -151,6 +184,21 @@ func buildStatementTree(id string, stmt Stmt) treeNode {
 	node := describeStatement(id, stmt)
 
 	switch stmt := stmt.(type) {
+	case FunctionStmt:
+		for index, parameter := range stmt.parameters {
+			node.Children = append(node.Children, treeNode{
+				ID:     fmt.Sprintf("%s.p%d", id, index+1),
+				Kind:   "parameter",
+				Text:   parameter.Text,
+				Line:   parameter.Line,
+				Column: parameter.Column,
+			})
+		}
+		node.Children = append(node.Children, buildStatementTree(childID(id, 0), stmt.body))
+
+	case ReturnStmt:
+		node.Children = []treeNode{buildExpressionTree(stmt.body)}
+
 	case DeclarationStmt:
 		node.Children = []treeNode{
 			buildExpressionTree(stmt.initializer),

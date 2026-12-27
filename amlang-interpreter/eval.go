@@ -7,6 +7,11 @@ import (
 )
 
 type expressionObserver func(Expr, Value, error)
+
+type functionDefinition struct {
+	declaration FunctionStmt
+	sourceIndex int
+}
 type execution struct {
 	out   io.Writer
 	trace *[]evaluationStep
@@ -195,35 +200,38 @@ func evaluateObserved(expr Expr, env *Environment, observe expressionObserver) (
 }
 
 func execute(statements []Stmt, out io.Writer) error {
-	return executeObserved(statements, out, nil)
+	return runMachine(statements, out)
+}
+
+func registerFunction(statements []Stmt) (map[string]functionDefinition, error) {
+	functions := make(map[string]functionDefinition)
+
+	for index, stmt := range statements {
+		fn, ok := stmt.(FunctionStmt)
+		if !ok {
+			continue
+		}
+
+		name := fn.name.Text
+		if _, exists := functions[name]; exists {
+			return nil, fn.name.problem("duplicate function " + name)
+		}
+
+		functions[name] = functionDefinition{
+			declaration: fn,
+			sourceIndex: index,
+		}
+	}
+
+	return functions, nil
 }
 
 func executeObserved(
 	statements []Stmt,
 	out io.Writer,
-	trace *[]evaluationStep,
+	report *runReport,
 ) error {
-	env := NewEnvironment(nil)
-
-	run := execution{
-		out:   out,
-		trace: trace,
-	}
-
-	for index, stmt := range statements {
-		run.top = index
-
-		_, err := run.statement(
-			stmt,
-			env,
-			topID(index),
-		)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return runMachineObserved(statements, out, report)
 }
 
 func (run *execution) statement(

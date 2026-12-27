@@ -152,7 +152,7 @@ go -C amlang-interpreter run . ../code-samples/01-arithmetic-precedence.aml
 
 ### Core sample programs
 
-These five examples form a fixed sequence from basic expressions to a small algorithm. Future samples can be added after them. Each value shown in the output column prints on its own line.
+The first five examples build from basic expressions to a small algorithm. Each value shown in the output column prints on its own line.
 
 | Program | What it shows | Output |
 | --- | --- | --- |
@@ -161,6 +161,18 @@ These five examples form a fixed sequence from basic expressions to a small algo
 | [03 · Block scope](code-samples/03-block-scope.aml) | Updating an outer binding, then shadowing it inside a block | `11`, `2` |
 | [04 · Boolean logic](code-samples/04-boolean-logic.aml) | A guarded loop, an OR condition, negation, and a skipped name lookup | `2`, `4`, `true`, `false` |
 | [05 · Prime check](code-samples/05-prime-check.aml) | Trial division with an early exit and a remainder computed from integer division | `true` |
+
+### Functions and the call stack
+
+Run these samples and open **Evaluation** in the workbench. Select an entry, assignment, or return step to see the call stack and parameter values at that point.
+
+| Program | What to look for | Output |
+| --- | --- | --- |
+| [06 · Ticket total](code-samples/06-ticket-total.aml) | Calls to functions declared later and a group discount of 10% for five or more seats | `5400`, `2400` cents |
+| [07 · Recursive GCD](code-samples/07-recursive-gcd.aml) | Euclid’s algorithm, with the call stack growing until the remainder is zero | `21` |
+| [08 · Receipt order](code-samples/08-receipt-order.aml) | Two calls issue receipt numbers left to right before `receipt_gap` starts | `1`, `102` |
+| [09 · Box packing](code-samples/09-box-packing.aml) | The local `remaining` parameter changes each iteration while the caller’s item count stays `17` | `3`, `17` |
+| [10 · Call stack error](code-samples/10-call-stack-error.aml) | A successful average followed by an intentional division-by-zero error inside two calls | `21`, then an error |
 
 ### Workbench
 

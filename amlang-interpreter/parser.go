@@ -5,6 +5,7 @@ import "fmt"
 type Parser struct {
 	tokens     []Token
 	currentIdx int
+	inFunction bool
 }
 
 func NewParser(tokens []Token) *Parser {
@@ -26,10 +27,42 @@ func (p *Parser) advance() Token {
 	return token
 }
 
+func (p *Parser) call(name Token) (Expr, error) {
+	p.advance() //	consume '('
+	callExpr := CallExpr{
+		token: name,
+	}
+
+	if p.peek().Kind != RIGHT_PARANTHESIS {
+		for {
+			arg, err := p.LogicalOR()
+			if err != nil {
+				return nil, err
+			}
+			callExpr.arguments = append(callExpr.arguments, arg)
+
+			if p.peek().Kind != COMMA {
+				break
+			}
+			p.advance() // consume ',' and require another argument
+		}
+	}
+
+	if tok := p.peek(); tok.Kind != RIGHT_PARANTHESIS {
+		return nil, tok.problem("expected ')'")
+	}
+	p.advance() // consume ')'
+
+	return callExpr, nil
+}
+
 func (p *Parser) primary() (Expr, error) {
 	switch tok := p.peek(); tok.Kind {
 	case IDENTIFIER: //	leaf
-		return NameExpr{token: p.advance()}, nil
+		if tok = p.advance(); p.peek().Kind == LEFT_PARANTHESIS {
+			return p.call(tok)
+		}
+		return NameExpr{token: tok}, nil
 	case INTEGER: //	leaf
 		return IntegerExpr{token: p.advance()}, nil
 	case TRUE, FALSE: //	leaf
@@ -179,8 +212,10 @@ func (p *Parser) block() (BlockStmt, error) {
 func (p *Parser) statement() (Stmt, error) {
 	start := p.peek()
 	switch start.Kind {
+
 	case LEFT_BRACE:
 		return p.block()
+
 	case PRINT:
 		p.advance() //	Consume "print"
 
@@ -292,6 +327,30 @@ func (p *Parser) statement() (Stmt, error) {
 			body:      body,
 		}, nil
 
+	case RETURN:
+		if !p.inFunction {
+			return nil, fmt.Errorf("%d:%d: return outside function", start.Line, start.Column)
+		}
+
+		keyword := p.advance() //	Consume "return"
+
+		expr, err := p.LogicalOR()
+		if err != nil {
+			return nil, err
+		}
+
+		end := p.peek()
+		if end.Kind != SEMI_COLON {
+			return nil, fmt.Errorf("%d:%d: expected ';'", end.Line, end.Column)
+		}
+
+		p.advance() //	consume ";"
+
+		return ReturnStmt{keyword: keyword, body: expr}, nil
+
+	case FN:
+		return nil, start.problem("function must be top-level")
+
 	default:
 		return nil, fmt.Errorf("%d:%d: expected statement", start.Line, start.Column)
 
@@ -302,7 +361,15 @@ func (p *Parser) Parse() ([]Stmt, error) {
 	var statements []Stmt
 
 	for p.peek().Kind != EOF {
-		stmt, err := p.statement()
+		var stmt Stmt
+		var err error
+
+		if p.peek().Kind == FN {
+			stmt, err = p.function()
+		} else {
+			stmt, err = p.statement()
+		}
+
 		if err != nil {
 			return nil, err
 		}
@@ -310,6 +377,61 @@ func (p *Parser) Parse() ([]Stmt, error) {
 	}
 
 	return statements, nil
+}
+
+func (p *Parser) function() (FunctionStmt, error) {
+	p.advance() //	consume "FN"
+
+	if tok := p.peek(); tok.Kind != IDENTIFIER {
+		return FunctionStmt{}, tok.problem("expected identifier")
+	}
+
+	name := p.advance()
+
+	if tok := p.peek(); tok.Kind != LEFT_PARANTHESIS {
+		return FunctionStmt{}, tok.problem("expected '('")
+	}
+	p.advance() //	consume "("
+
+	var parameters []Token
+	var paramMap = make(map[string]Token)
+
+	if p.peek().Kind != RIGHT_PARANTHESIS {
+		for {
+			tok := p.peek()
+			if tok.Kind != IDENTIFIER {
+				return FunctionStmt{}, tok.problem("expected parameter")
+			}
+			param := p.advance()
+
+			if _, found := paramMap[param.Text]; found {
+				return FunctionStmt{}, tok.problem("duplicate parameter " + param.Text)
+			}
+
+			paramMap[param.Text] = param
+			parameters = append(parameters, param)
+
+			if p.peek().Kind != COMMA {
+				break
+			}
+			p.advance()
+		}
+	}
+
+	if tok := p.peek(); tok.Kind != RIGHT_PARANTHESIS {
+		return FunctionStmt{}, tok.problem("expected ')'")
+	}
+	p.advance()
+
+	p.inFunction = true
+	block, err := p.block()
+	p.inFunction = false
+
+	if err != nil {
+		return FunctionStmt{}, err
+	}
+
+	return FunctionStmt{name: name, parameters: parameters, body: block}, nil
 }
 
 func (p *Parser) LogicalAND() (Expr, error) {
