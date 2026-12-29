@@ -3,10 +3,15 @@
 const byID = (id) => document.getElementById(id);
 const source = byID("source");
 const stage = byID("stage");
-const tabs = [...document.querySelectorAll('[role="tab"]')];
+const tabs = [...document.querySelectorAll('.stage-tabs [role="tab"]')];
 const tabKeys = ["tokens", "ast", "trace"];
+const viewTabs = [...document.querySelectorAll('.view-tabs [role="tab"]')];
 const countFormat = new Intl.NumberFormat();
 const tokenPageSize = 80;
+const diagramZoom = { ast: 100, trace: 100 };
+const minDiagramZoom = 10;
+const maxDiagramZoom = 200;
+const diagramZoomStep = 25;
 const phaseNames = { lexer: "Lexer", parser: "Parser", evaluation: "Evaluation" };
 const kindNames = {
   bind: "Declaration",
@@ -334,13 +339,94 @@ function buildTree(node, activeID) {
 }
 
 function makeDiagram(index, activeID = "") {
-  const diagram = element("div", activeID ? "diagram trace-diagram" : "diagram");
+  const view = activeID ? "trace" : "ast";
+  const panel = element("div", "diagram-panel");
+  const controls = element("div", "diagram-controls");
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "Syntax tree zoom");
+  const diagram = element("div", "diagram");
   diagram.tabIndex = 0;
   diagram.setAttribute("aria-label", "Syntax tree for statement " + (index + 1));
   const tree = element("ul", "tree");
-  tree.append(buildTree(report.statements[index], activeID));
+  const root = buildTree(report.statements[index], activeID);
+  tree.append(root);
   diagram.append(tree);
-  return diagram;
+
+  const zoomOut = button("−", () => setZoom(diagramZoom[view] - diagramZoomStep), { label: "Zoom out" });
+  const reset = button("", () => setZoom(100));
+  const zoomIn = button("+", () => setZoom(diagramZoom[view] + diagramZoomStep), { label: "Zoom in" });
+  const fit = button("Fit", fitTree, { label: "Fit syntax tree to panel" });
+  controls.append(zoomOut, reset, zoomIn, fit);
+  panel.append(controls, diagram);
+
+  function updateZoom() {
+    const percent = diagramZoom[view];
+    tree.style.zoom = percent / 100;
+    reset.textContent = percent + "%";
+    reset.setAttribute("aria-label", "Reset syntax tree zoom, currently " + percent + "%");
+    zoomOut.disabled = percent === minDiagramZoom;
+    zoomIn.disabled = percent === maxDiagramZoom;
+  }
+
+  function setZoom(percent) {
+    const next = Math.max(minDiagramZoom, Math.min(maxDiagramZoom, percent));
+    if (next === diagramZoom[view]) return;
+
+    const viewport = diagram.getBoundingClientRect();
+    const centerX = viewport.left + diagram.clientLeft + diagram.clientWidth / 2;
+    const centerY = viewport.top + diagram.clientTop + diagram.clientHeight / 2;
+    const before = tree.getBoundingClientRect();
+    const anchorX = Math.max(0, Math.min(1, (centerX - before.left) / before.width));
+    const anchorY = Math.max(0, Math.min(1, (centerY - before.top) / before.height));
+
+    diagramZoom[view] = next;
+    updateZoom();
+
+    const after = tree.getBoundingClientRect();
+    diagram.scrollBy(after.left + anchorX * after.width - centerX, after.top + anchorY * after.height - centerY);
+  }
+
+  function fitTree() {
+    const style = getComputedStyle(diagram);
+    const width = diagram.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const height = diagram.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const bounds = tree.getBoundingClientRect();
+    const ratio = Math.min(width / bounds.width, height / bounds.height);
+    setZoom(Math.min(100, Math.floor(diagramZoom[view] * ratio)));
+    diagram.scrollTo(0, 0);
+  }
+
+  diagram.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const keys = { "-": -diagramZoomStep, "+": diagramZoomStep, "=": diagramZoomStep };
+    if (event.key === "0") {
+      setZoom(100);
+    } else if (keys[event.key] !== undefined) {
+      setZoom(diagramZoom[view] + keys[event.key]);
+    } else {
+      return;
+    }
+    event.preventDefault();
+  });
+
+  updateZoom();
+  requestAnimationFrame(() => {
+    if (!diagram.isConnected) return;
+    const node = tree.querySelector(".tree-node.active") ?? root.firstElementChild;
+    const bounds = node.getBoundingClientRect();
+    const viewport = diagram.getBoundingClientRect();
+    const left = viewport.left + diagram.clientLeft;
+    const top = viewport.top + diagram.clientTop;
+    const right = left + diagram.clientWidth;
+    const bottom = top + diagram.clientHeight;
+    if (bounds.left < left || bounds.right > right) {
+      diagram.scrollLeft += (bounds.left + bounds.right - left - right) / 2;
+    }
+    if (bounds.top < top || bounds.bottom > bottom) {
+      diagram.scrollTop += (bounds.top + bounds.bottom - top - bottom) / 2;
+    }
+  });
+  return panel;
 }
 
 function renderAST() {
@@ -472,24 +558,82 @@ source.addEventListener("scroll", syncEditorScroll);
 byID("run").addEventListener("click", runSource);
 byID("refresh-samples").addEventListener("click", refreshSamples);
 
+function tabIndexForKey(key, index, count) {
+  switch (key) {
+    case "ArrowLeft": return (index + count - 1) % count;
+    case "ArrowRight": return (index + 1) % count;
+    case "Home": return 0;
+    case "End": return count - 1;
+    default: return null;
+  }
+}
+
+function syncWorkbenchView() {
+  const anchor = location.hash.slice(1);
+  const section = anchor.startsWith("spec-") ? byID(anchor) : null;
+  const showSpecs = anchor === "specs" || Boolean(section);
+  for (const tab of viewTabs) {
+    const panel = byID(tab.getAttribute("aria-controls"));
+    const selected = panel.id === (showSpecs ? "specs" : "ide");
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    panel.hidden = !selected;
+  }
+  byID("run").hidden = showSpecs;
+  if (section) section.scrollIntoView({ block: "start" });
+}
+
+function selectWorkbenchView(tab) {
+  const hash = tab.id === "tab-specs" ? "#specs" : "";
+  if (location.hash !== hash) {
+    history.pushState(null, "", location.pathname + location.search + hash);
+  }
+  syncWorkbenchView();
+}
+
+for (const [index, tab] of viewTabs.entries()) {
+  tab.addEventListener("click", () => selectWorkbenchView(tab));
+  tab.addEventListener("keydown", (event) => {
+    const next = tabIndexForKey(event.key, index, viewTabs.length);
+    if (next === null) return;
+    event.preventDefault();
+    selectWorkbenchView(viewTabs[next]);
+    viewTabs[next].focus();
+  });
+}
+window.addEventListener("hashchange", syncWorkbenchView);
+syncWorkbenchView();
+
+const tokenFilter = byID("token-filter");
+const specTokenRows = [...document.querySelectorAll("#spec-token-table tbody tr")];
+function filterSpecTokens() {
+  const query = tokenFilter.value.trim().toLowerCase();
+  let matches = 0;
+  for (const row of specTokenRows) {
+    row.hidden = !row.textContent.toLowerCase().includes(query);
+    if (!row.hidden) matches++;
+  }
+  byID("token-filter-status").textContent = matches === 0 ? "No matching tokens" : countFormat.format(matches) + (matches === 1 ? " token" : " tokens");
+}
+tokenFilter.addEventListener("input", filterSpecTokens);
+filterSpecTokens();
+
 for (let index = 0; index < tabs.length; index++) {
   tabs[index].addEventListener("click", () => {
     activeTab = tabKeys[index];
     renderStage();
   });
   tabs[index].addEventListener("keydown", (event) => {
-    const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    const edge = { Home: 0, End: tabs.length - 1 }[event.key];
-    if (direction === undefined && edge === undefined) return;
+    const next = tabIndexForKey(event.key, index, tabs.length);
+    if (next === null) return;
     event.preventDefault();
-    const next = edge ?? (index + direction + tabs.length) % tabs.length;
     activeTab = tabKeys[next];
     renderStage(tabs[next].id);
   });
 }
 
 document.addEventListener("keydown", (event) => {
-  if (!(event.ctrlKey || event.metaKey) || event.key !== "Enter") return;
+  if (byID("ide").hidden || !(event.ctrlKey || event.metaKey) || event.key !== "Enter") return;
   event.preventDefault();
   runSource();
 });

@@ -1,0 +1,319 @@
+let charge_limit = 9;
+let discharge_limit = 8;
+let discharge_reserve = 6;
+let export_limit = 5;
+let export_credit = 6;
+let battery_daily_cost_per_kwh = 4;
+let battery_wear_per_kwh = 2;
+let critical_outage_cost_per_kwh = 900;
+let flexible_outage_cost_per_kwh = 75;
+
+let battery_capacity = 0;
+let battery_energy = 0;
+let energy_demand = 0;
+let served_energy = 0;
+let solar_generated = 0;
+let solar_curtailed = 0;
+let grid_imported = 0;
+let grid_exported = 0;
+let peak_grid_import = 0;
+let battery_delivered = 0;
+let battery_charge_loss = 0;
+let unserved_critical = 0;
+let unserved_flexible = 0;
+let critical_interruption_hours = 0;
+let grid_purchase_cost = 0;
+let export_revenue = 0;
+let grid_emissions_grams = 0;
+let energy_balanced = true;
+
+fn min(a, b) {
+    if a < b {
+        return a;
+    }
+    return b;
+}
+
+fn max(a, b) {
+    if a > b {
+        return a;
+    }
+    return b;
+}
+
+fn absolute(n) {
+    if n < 0 {
+        return -n;
+    }
+    return n;
+}
+
+fn ceil_divide(n, divisor) {
+    return (n + divisor - 1) / divisor;
+}
+
+fn peak_hours(hour) {
+    return hour >= 17 && hour < 22;
+}
+
+fn critical_load(hour) {
+    if peak_hours(hour) {
+        return 6;
+    }
+    if hour >= 7 && hour < 17 {
+        return 5;
+    }
+    return 4;
+}
+
+fn flexible_load(hour) {
+    if peak_hours(hour) {
+        return 11;
+    }
+    if hour >= 7 && hour < 10 {
+        return 9;
+    }
+    if hour >= 10 && hour < 17 {
+        return 6;
+    }
+    return 3;
+}
+
+fn solar_generation(hour) {
+    let clear_sky = max(0, 24 - absolute(hour - 12) * 4);
+    if hour >= 13 && hour < 15 {
+        return clear_sky * 3 / 4;
+    }
+    return clear_sky;
+}
+
+fn grid_capacity(hour) {
+    if hour >= 18 && hour < 21 {
+        return 0;
+    }
+    if hour == 6 {
+        return 5;
+    }
+    if peak_hours(hour) {
+        return 14;
+    }
+    return 22;
+}
+
+fn grid_price(hour) {
+    if peak_hours(hour) {
+        return 32;
+    }
+    if hour >= 7 && hour < 17 {
+        return 18;
+    }
+    return 12;
+}
+
+fn grid_carbon_intensity(hour) {
+    if peak_hours(hour) {
+        return 550;
+    }
+    if hour >= 10 && hour < 16 {
+        return 280;
+    }
+    return 400;
+}
+
+fn charge_from_solar(surplus) {
+    let room = battery_capacity - battery_energy;
+    let usable_input = ceil_divide(room * 10, 9);
+    let charge_input = min(surplus, min(charge_limit, usable_input));
+    let stored = charge_input * 9 / 10;
+
+    if stored == 0 {
+        return 0;
+    }
+
+    battery_energy = battery_energy + stored;
+    battery_charge_loss = battery_charge_loss + charge_input - stored;
+    return charge_input;
+}
+
+fn discharge_battery(request, reserve, already_delivered) {
+    let available = max(0, battery_energy - reserve);
+    let remaining_rate = discharge_limit - already_delivered;
+    let delivered = min(request, min(available, remaining_rate));
+
+    battery_energy = battery_energy - delivered;
+    return delivered;
+}
+
+fn export_solar(surplus, available_grid) {
+    if available_grid == 0 {
+        return 0;
+    }
+    return min(surplus, min(export_limit, available_grid));
+}
+
+fn check_hour_balance(
+    solar, imported, discharged, served, charged, exported, curtailed,
+    starting_energy, stored
+) {
+    let supplied = solar + imported + discharged;
+    let used = served + charged + exported + curtailed;
+    let expected_battery = starting_energy + stored - discharged;
+
+    if supplied != used || battery_energy != expected_battery {
+        return false;
+    }
+    return battery_energy >= 0 && battery_energy <= battery_capacity;
+}
+
+fn dispatch_hour(hour) {
+    let critical = critical_load(hour);
+    let flexible = flexible_load(hour);
+    let demand = critical + flexible;
+    let solar = solar_generation(hour);
+    let available_grid = grid_capacity(hour);
+    let starting_energy = battery_energy;
+
+    let direct_solar = min(solar, demand);
+    let surplus = solar - direct_solar;
+    let charge_input = charge_from_solar(surplus);
+    let stored = battery_energy - starting_energy;
+    let remaining_surplus = surplus - charge_input;
+    let exported = export_solar(remaining_surplus, available_grid);
+    let curtailed = remaining_surplus - exported;
+
+    let shortfall = demand - direct_solar;
+    let planned_discharge = 0;
+    if peak_hours(hour) && available_grid > 0 {
+        planned_discharge = discharge_battery(shortfall, discharge_reserve, 0);
+    }
+
+    let after_planned = shortfall - planned_discharge;
+    let imported = min(after_planned, available_grid);
+    let after_grid = after_planned - imported;
+    let emergency_discharge = 0;
+    if after_grid > 0 {
+        emergency_discharge = discharge_battery(after_grid, 0, planned_discharge);
+    }
+
+    let discharged = planned_discharge + emergency_discharge;
+    let unmet = after_grid - emergency_discharge;
+    let served = demand - unmet;
+    let critical_served = min(critical, served);
+    let flexible_served = served - critical_served;
+    let critical_missed = critical - critical_served;
+    let flexible_missed = flexible - flexible_served;
+
+    energy_demand = energy_demand + demand;
+    served_energy = served_energy + served;
+    solar_generated = solar_generated + solar;
+    solar_curtailed = solar_curtailed + curtailed;
+    grid_imported = grid_imported + imported;
+    grid_exported = grid_exported + exported;
+    peak_grid_import = max(peak_grid_import, imported);
+    battery_delivered = battery_delivered + discharged;
+    unserved_critical = unserved_critical + critical_missed;
+    unserved_flexible = unserved_flexible + flexible_missed;
+    grid_purchase_cost = grid_purchase_cost + imported * grid_price(hour);
+    export_revenue = export_revenue + exported * export_credit;
+    grid_emissions_grams = grid_emissions_grams + imported * grid_carbon_intensity(hour);
+
+    if critical_missed > 0 {
+        critical_interruption_hours = critical_interruption_hours + 1;
+    }
+
+    let hour_balanced = check_hour_balance(
+        solar, imported, discharged, served, charge_input, exported, curtailed,
+        starting_energy, stored
+    );
+    energy_balanced = energy_balanced && hour_balanced;
+
+    return served;
+}
+
+fn reset_day(capacity) {
+    battery_capacity = capacity;
+    battery_energy = 0;
+    energy_demand = 0;
+    served_energy = 0;
+    solar_generated = 0;
+    solar_curtailed = 0;
+    grid_imported = 0;
+    grid_exported = 0;
+    peak_grid_import = 0;
+    battery_delivered = 0;
+    battery_charge_loss = 0;
+    unserved_critical = 0;
+    unserved_flexible = 0;
+    critical_interruption_hours = 0;
+    grid_purchase_cost = 0;
+    export_revenue = 0;
+    grid_emissions_grams = 0;
+    energy_balanced = true;
+    return capacity * battery_daily_cost_per_kwh;
+}
+
+fn run_day() {
+    let hour = 0;
+    let independently_counted_service = 0;
+
+    while hour < 24 {
+        independently_counted_service = independently_counted_service + dispatch_hour(hour);
+        hour = hour + 1;
+    }
+
+    return independently_counted_service;
+}
+
+fn scenario_cost(fixed_storage_cost) {
+    let storage_wear = battery_delivered * battery_wear_per_kwh;
+    let outage_cost = unserved_critical * critical_outage_cost_per_kwh;
+    outage_cost = outage_cost + unserved_flexible * flexible_outage_cost_per_kwh;
+
+    return grid_purchase_cost - export_revenue + fixed_storage_cost + storage_wear + outage_cost;
+}
+
+fn report_scenario(capacity) {
+    let fixed_storage_cost = reset_day(capacity);
+    let served_by_hours = run_day();
+    let cost = scenario_cost(fixed_storage_cost);
+    let total_unserved = unserved_critical + unserved_flexible;
+    let day_balanced = energy_balanced && served_energy + total_unserved == energy_demand;
+    day_balanced = day_balanced && served_by_hours == served_energy;
+
+    print capacity;
+    print energy_demand;
+    print served_energy;
+    print unserved_critical;
+    print unserved_flexible;
+    print critical_interruption_hours;
+    print solar_generated;
+    print solar_curtailed;
+    print grid_imported;
+    print grid_exported;
+    print peak_grid_import;
+    print battery_delivered;
+    print battery_charge_loss;
+    print battery_energy;
+    print grid_emissions_grams;
+    print cost;
+    print day_balanced;
+
+    return cost;
+}
+
+fn preferred_capacity(cost_zero, cost_twelve, cost_twenty_four) {
+    if cost_zero <= cost_twelve && cost_zero <= cost_twenty_four {
+        return 0;
+    }
+    if cost_twelve <= cost_twenty_four {
+        return 12;
+    }
+    return 24;
+}
+
+let cost_zero = report_scenario(0);
+let cost_twelve = report_scenario(12);
+let cost_twenty_four = report_scenario(24);
+
+print preferred_capacity(cost_zero, cost_twelve, cost_twenty_four);
+print min(cost_zero, min(cost_twelve, cost_twenty_four));

@@ -174,6 +174,12 @@ Run these samples and open **Evaluation** in the workbench. Select an entry, ass
 | [09 · Box packing](code-samples/09-box-packing.aml) | The local `remaining` parameter changes each iteration while the caller’s item count stays `17` | `3`, `17` |
 | [10 · Call stack error](code-samples/10-call-stack-error.aml) | A successful average followed by an intentional division-by-zero error inside two calls | `21`, then an error |
 
+### Extended simulation
+
+[11 · Microgrid dispatch](code-samples/11-microgrid-dispatch.aml) simulates one day of solar production, grid imports, and an evening outage for batteries of 0, 12, and 24 kWh. It prioritizes critical demand and checks energy balance every hour.
+
+Each scenario prints capacity, demand, served energy, unserved critical and flexible energy, hours of interrupted critical service, solar generation and curtailment, grid imports and exports, peak hourly imports, battery delivery and charging loss, ending battery energy, grid emissions in grams, modeled cost in cents, and a Boolean energy-balance check. Energy quantities are in kWh. The final two lines give the capacity with the lowest modeled cost and that cost.
+
 ### Workbench
 
 Start the web workbench:

@@ -6,8 +6,8 @@
   <title>amlang · Interpreter workbench</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/styles-tokyo-night.css">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/styles.css">
   <script>try{var t=localStorage.getItem("amlang-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;else if(matchMedia("(prefers-color-scheme: light)").matches)document.documentElement.dataset.theme="light"}catch(e){}</script>
   <script defer src="/assets/theme.js"></script>
   <script defer src="/assets/layout.js"></script>
@@ -17,24 +17,30 @@
   <header class="topbar">
     <a class="wordmark" href="/" aria-label="amlang workbench">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span>amlang<span class="brand-period">.</span></span>
+      <span class="brand-name">amlang</span>
     </a>
     <div class="topbar-title">
       <h1>Interpreter workbench</h1>
       <p>Run amlang source and follow it from tokens to output.</p>
     </div>
+    <div class="view-tabs" role="tablist" aria-label="Workbench views">
+      <button type="button" class="block-button" role="tab" id="tab-workbench" aria-controls="ide" aria-selected="true">Workbench</button>
+      <button type="button" class="block-button" role="tab" id="tab-specs" aria-controls="specs" aria-selected="false" tabindex="-1">Specs</button>
+    </div>
     <div class="topbar-actions">
-      <button type="button" class="theme-toggle" id="theme-toggle"></button>
-      <button type="button" class="primary-button" id="run">
+      <button type="button" class="block-button" id="theme-toggle"></button>
+      <button type="button" class="run-button" id="run">
         <span class="play" aria-hidden="true"></span>
         <span id="run-label">Run source</span>
         <kbd id="run-shortcut">Ctrl Enter</kbd>
       </button>
     </div>
   </header>
-  <main class="ide" id="ide">
-    <aside class="sidebar" aria-labelledby="samples-title">
-      <div class="sample-heading">
+
+  <main class="workspace-views">
+  <section class="ide" id="ide" role="tabpanel" aria-labelledby="tab-workbench" tabindex="0">
+    <nav class="box sidebar" aria-labelledby="samples-title">
+      <div class="box-header sample-heading">
         <h3 id="samples-title">Samples</h3>
         <button type="button" class="quiet-button" id="refresh-samples">
           <span class="refresh-icon" aria-hidden="true">↻</span> Refetch
@@ -42,48 +48,218 @@
       </div>
       <div class="sample-list" id="samples" aria-label="amlang sample files"></div>
       <p class="sample-message" id="sample-message" role="status" hidden></p>
-    </aside>
+    </nav>
+
     <div class="center" id="center">
-      <section class="pane source-panel" aria-labelledby="source-title">
-        <div class="pane-header">
+      <section class="box pane source-panel" aria-labelledby="source-title">
+        <header class="box-header pane-header">
           <h2 id="source-title">Source</h2>
           <span class="file-name" id="active-file">Editor</span>
-        </div>
-        <div class="editor">
-          <div class="gutter" aria-hidden="true"><pre id="line-numbers"></pre></div>
-          <div class="code-area">
-            <pre class="syntax" id="syntax" aria-hidden="true"><code id="highlight"></code></pre>
-            <textarea id="source" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="amlang source code">print 2 + 3 * 4;</textarea>
+        </header>
+        <div class="pane-body">
+          <div class="editor">
+            <div class="gutter" aria-hidden="true"><pre id="line-numbers"></pre></div>
+            <div class="code-area">
+              <pre class="syntax" id="syntax" aria-hidden="true"><code id="highlight"></code></pre>
+              <textarea id="source" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="amlang source code">print 2 + 3 * 4;</textarea>
+            </div>
           </div>
-        </div>
-        <div class="source-footer">
-          <span id="source-lines">1 line</span>
-          <span id="source-state" aria-live="polite"></span>
+          <footer class="source-footer">
+            <span id="source-lines">1 line</span>
+            <span id="source-state" aria-live="polite"></span>
+          </footer>
         </div>
       </section>
+
       <div class="splitter splitter-h" id="split-output" role="separator" aria-orientation="horizontal" aria-label="Resize output panel" tabindex="0"></div>
-      <section class="pane output-panel" aria-labelledby="output-title">
-        <div class="pane-header">
+
+      <section class="box pane output-panel" aria-labelledby="output-title">
+        <header class="box-header pane-header">
           <h2 id="output-title">Output</h2>
           <span class="run-status" id="run-status" role="status"></span>
+        </header>
+        <div class="pane-body">
+          <pre id="output" class="output" aria-label="Standard output"></pre>
+          <p id="diagnostic" class="diagnostic" role="alert" hidden></p>
         </div>
-        <pre id="output" class="output" aria-label="Standard output"></pre>
-        <p id="diagnostic" class="diagnostic" role="alert" hidden></p>
       </section>
     </div>
+
     <div class="splitter splitter-v" id="split-inspector" role="separator" aria-orientation="vertical" aria-label="Resize inspector" tabindex="0"></div>
-    <section class="pane inspector" aria-labelledby="inspector-title">
-      <div class="pane-header inspector-header">
+
+    <section class="box pane inspector" aria-labelledby="inspector-title">
+      <header class="box-header pane-header">
         <h2 id="inspector-title">Execution inspector</h2>
         <span class="stage-hint" id="stage-hint"></span>
+      </header>
+      <div class="pane-body">
+        <div class="stage-tabs" role="tablist" aria-label="Interpreter stage">
+          <button type="button" role="tab" id="tab-tokens" aria-controls="stage" aria-selected="false" tabindex="-1">Lexer <span class="tab-count" id="token-count"></span></button>
+          <button type="button" role="tab" id="tab-ast" aria-controls="stage" aria-selected="true">Parser <span class="tab-count" id="statement-count"></span></button>
+          <button type="button" role="tab" id="tab-trace" aria-controls="stage" aria-selected="false" tabindex="-1">Evaluation <span class="tab-count" id="trace-count"></span></button>
+        </div>
+        <div id="stage" class="stage" role="tabpanel" aria-labelledby="tab-ast" tabindex="0"></div>
       </div>
-      <div class="tabs" role="tablist" aria-label="Interpreter stage">
-        <button type="button" role="tab" id="tab-tokens" aria-controls="stage" aria-selected="false" tabindex="-1">Lexer <span id="token-count"></span></button>
-        <button type="button" role="tab" id="tab-ast" aria-controls="stage" aria-selected="true">Parser <span id="statement-count"></span></button>
-        <button type="button" role="tab" id="tab-trace" aria-controls="stage" aria-selected="false" tabindex="-1">Evaluation <span id="trace-count"></span></button>
-      </div>
-      <div id="stage" class="stage" role="tabpanel" aria-labelledby="tab-ast" tabindex="0"></div>
     </section>
+  </section>
+
+  <section id="specs" class="specs" role="tabpanel" aria-labelledby="tab-specs" tabindex="0" hidden>
+    <div class="specs-layout">
+      <nav class="box specs-contents" aria-label="Specification contents">
+        <div class="box-header"><h2>On this page</h2></div>
+        <ul>
+          <li><a href="#spec-tokens">Supported tokens</a></li>
+          <li><a href="#spec-grammar">Parser grammar</a></li>
+          <li><a href="#spec-precedence">Operator precedence</a></li>
+          <li><a href="#spec-example">Worked example</a></li>
+        </ul>
+      </nav>
+      <div class="specs-reference">
+        <header class="box specs-intro">
+          <div class="box-header"><h2>Language Specification</h2><span>amlang v4</span></div>
+          <p>Follow amlang source from lexer tokens to the parser’s abstract syntax tree.</p>
+        </header>
+
+        <section class="box spec-section" id="spec-tokens" aria-labelledby="spec-tokens-title">
+          <div class="box-header"><h2 id="spec-tokens-title">Supported tokens</h2></div>
+          <div class="spec-body">
+            <p>The lexer skips spaces, tabs, and line breaks. Each token records its original text and a 1-based line and column.</p>
+            <p>Keywords are case-sensitive whole words. <code>fn2</code> is one identifier. <code>-42</code> is a minus token followed by an integer.</p>
+
+            <div class="spec-filter">
+              <label for="token-filter">Filter tokens</label>
+              <input type="search" id="token-filter" placeholder="Try return, integer, or &lt;=" autocomplete="off">
+              <span id="token-filter-status" role="status"></span>
+            </div>
+            <div class="table-scroll">
+              <table aria-label="Supported lexer tokens" id="spec-token-table">
+                <thead>
+                  <tr><th scope="col">Category</th><th scope="col">Token</th><th scope="col">Role</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Keyword</td><td><code>fn</code></td><td>Declares a function at file scope.</td></tr>
+                  <tr><td>Keyword</td><td><code>return</code></td><td>Returns a value from a function.</td></tr>
+                  <tr><td>Keyword</td><td><code>let</code></td><td>Declares a variable.</td></tr>
+                  <tr><td>Keyword</td><td><code>print</code></td><td>Writes a value to output.</td></tr>
+                  <tr><td>Keyword</td><td><code>if</code></td><td>Starts a conditional statement.</td></tr>
+                  <tr><td>Keyword</td><td><code>else</code></td><td>Introduces the optional alternative block.</td></tr>
+                  <tr><td>Keyword</td><td><code>while</code></td><td>Repeats a block while a condition is true.</td></tr>
+                  <tr><td>Keyword</td><td><code>true</code></td><td>Boolean literal.</td></tr>
+                  <tr><td>Keyword</td><td><code>false</code></td><td>Boolean literal.</td></tr>
+                  <tr><td>Identifier</td><td><code>identifier</code></td><td>ASCII letter or underscore, followed by letters, digits, or underscores.</td></tr>
+                  <tr><td>Literal</td><td><code>integer</code></td><td>One or more decimal digits.</td></tr>
+                  <tr><td>Operator</td><td><code>=</code></td><td>Binding or assignment.</td></tr>
+                  <tr><td>Operator</td><td><code>+</code></td><td>Addition.</td></tr>
+                  <tr><td>Operator</td><td><code>-</code></td><td>Subtraction or unary negation.</td></tr>
+                  <tr><td>Operator</td><td><code>*</code></td><td>Multiplication.</td></tr>
+                  <tr><td>Operator</td><td><code>/</code></td><td>Division.</td></tr>
+                  <tr><td>Operator</td><td><code>!</code></td><td>Logical negation.</td></tr>
+                  <tr><td>Operator</td><td><code>&amp;&amp;</code></td><td>Logical AND.</td></tr>
+                  <tr><td>Operator</td><td><code>||</code></td><td>Logical OR.</td></tr>
+                  <tr><td>Operator</td><td><code>==</code></td><td>Equality.</td></tr>
+                  <tr><td>Operator</td><td><code>!=</code></td><td>Inequality.</td></tr>
+                  <tr><td>Operator</td><td><code>&lt;</code></td><td>Less than.</td></tr>
+                  <tr><td>Operator</td><td><code>&lt;=</code></td><td>Less than or equal.</td></tr>
+                  <tr><td>Operator</td><td><code>&gt;</code></td><td>Greater than.</td></tr>
+                  <tr><td>Operator</td><td><code>&gt;=</code></td><td>Greater than or equal.</td></tr>
+                  <tr><td>Punctuation</td><td><code>(</code></td><td>Opens grouping, parameters, or arguments.</td></tr>
+                  <tr><td>Punctuation</td><td><code>)</code></td><td>Closes grouping, parameters, or arguments.</td></tr>
+                  <tr><td>Punctuation</td><td><code>{</code></td><td>Opens a block.</td></tr>
+                  <tr><td>Punctuation</td><td><code>}</code></td><td>Closes a block.</td></tr>
+                  <tr><td>Punctuation</td><td><code>,</code></td><td>Separates parameters or arguments.</td></tr>
+                  <tr><td>Punctuation</td><td><code>;</code></td><td>Ends a declaration, assignment, print, or return statement.</td></tr>
+                  <tr><td>End marker</td><td><code>EOF</code></td><td>The lexer adds this token at the end of the source.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="box spec-section" id="spec-grammar" aria-labelledby="spec-grammar-title">
+          <div class="box-header"><h2 id="spec-grammar-title">Parser grammar</h2></div>
+          <div class="spec-body">
+            <p>In this EBNF, quoted text is a literal token. <code>[ … ]</code> means optional, <code>{ … }</code> means zero or more, and <code>|</code> separates alternatives.</p>
+            <h3>Programs and statements</h3>
+            <pre class="spec-code" tabindex="0"><code>program    = { function | statement } EOF
+function   = "fn" IDENTIFIER "(" [ parameters ] ")" block
+parameters = IDENTIFIER { "," IDENTIFIER }
+block      = "{" { statement } "}"
+
+statement  = "let" IDENTIFIER "=" expression ";"
+           | IDENTIFIER "=" expression ";"
+           | "print" expression ";"
+           | "if" expression block [ "else" block ]
+           | "while" expression block
+           | "return" expression ";"
+           | block</code></pre>
+            <p>Function declarations belong at file scope. Returns belong inside a function body, including nested blocks. Parameter names must be unique within a declaration, and a comma in a parameter or argument list must be followed by another item.</p>
+            <h3>Expressions</h3>
+            <pre class="spec-code" tabindex="0"><code>expression = logicalOr
+logicalOr  = logicalAnd { "||" logicalAnd }
+logicalAnd = equality { "&amp;&amp;" equality }
+equality   = comparison { ("==" | "!=") comparison }
+comparison = sum { ("&lt;" | "&lt;=" | "&gt;" | "&gt;=") sum }
+sum        = product { ("+" | "-") product }
+product    = prefix { ("*" | "/") prefix }
+prefix     = ("!" | "-") prefix | primary
+primary    = INTEGER | "true" | "false" | "(" expression ")"
+           | IDENTIFIER [ "(" [ arguments ] ")" ]
+arguments  = expression { "," expression }</code></pre>
+            <p>A function declaration builds a <code>FunctionStmt</code>. In an expression, a bare name builds a <code>NameExpr</code>, and a name followed by parentheses builds a <code>CallExpr</code>. Parentheses used for grouping return the enclosed expression tree.</p>
+          </div>
+        </section>
+
+        <section class="box spec-section" id="spec-precedence" aria-labelledby="spec-precedence-title">
+          <div class="box-header"><h2 id="spec-precedence-title">Operator precedence</h2></div>
+          <div class="spec-body">
+            <p>The table goes from tightest to loosest binding. For example, <code>2 + 3 * 4</code> groups as <code>2 + (3 * 4)</code>.</p>
+            <div class="table-scroll">
+              <table aria-label="Operator precedence, highest to lowest">
+                <thead><tr><th scope="col">Level</th><th scope="col">Forms</th><th scope="col">Grouping</th></tr></thead>
+                <tbody>
+                  <tr><td>Primary</td><td><code>(expression)</code>, <code>f(args)</code>, names, literals</td><td>One expression unit</td></tr>
+                  <tr><td>Prefix</td><td><code>!</code>, unary <code>-</code></td><td>Right to left</td></tr>
+                  <tr><td>Product</td><td><code>*</code>, <code>/</code></td><td>Left to right</td></tr>
+                  <tr><td>Sum</td><td><code>+</code>, binary <code>-</code></td><td>Left to right</td></tr>
+                  <tr><td>Comparison</td><td><code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></td><td>Left to right</td></tr>
+                  <tr><td>Equality</td><td><code>==</code>, <code>!=</code></td><td>Left to right</td></tr>
+                  <tr><td>Logical AND</td><td><code>&amp;&amp;</code></td><td>Left to right</td></tr>
+                  <tr><td>Logical OR</td><td><code>||</code></td><td>Left to right</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="box spec-section" id="spec-example" aria-labelledby="spec-example-title">
+          <div class="box-header"><h2 id="spec-example-title">Worked example</h2></div>
+          <div class="spec-body">
+            <h3>Source</h3>
+            <pre class="spec-code" tabindex="0"><code>print 2 + f(3);</code></pre>
+            <div class="spec-example-grid">
+              <div>
+                <h3>Lexer output</h3>
+                <ol class="spec-token-stream" aria-label="Tokens in source order">
+                  <li><code>print</code></li><li><code>2</code></li><li><code>+</code></li>
+                  <li><code>f</code></li><li><code>(</code></li><li><code>3</code></li>
+                  <li><code>)</code></li><li><code>;</code></li><li><code>EOF</code></li>
+                </ol>
+                <p><code>2</code> and <code>3</code> are integers. <code>f</code> is an identifier. The parser reads <code>f(3)</code> as one primary expression, then uses it as the right operand of <code>+</code>.</p>
+              </div>
+              <div>
+                <h3>Parser output</h3>
+                <pre class="spec-code" tabindex="0"><code>PrintStmt
+└─ BinaryExpr "+"
+   ├─ IntegerExpr 2
+   └─ CallExpr f
+      └─ IntegerExpr 3</code></pre>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
   </main>
 </body>
 </html>
